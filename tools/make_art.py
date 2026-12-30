@@ -1965,6 +1965,10 @@ FONT = {
 for ch, rows in FONT.items():
     SPRITES["font_" + ("%02x" % ord(ch))] = grid(["".join("w" if b == "1" else "." for b in r) for r in rows])
 
+# ---------------------------------------------------------------- Deatholme
+import deatholme_art
+deatholme_art.add(SPRITES, grid)
+
 # ---------------------------------------------------------------- pack
 def pack(sprites):
     """Shelf-pack the sprites, tallest first, with 1 px of space around each."""

@@ -125,7 +125,7 @@ local function fire(event, ...)
 end
 fire("ADDON_LOADED", ADDON)
 check(ns.db and PixelArcadeDB == ns.db, "settings loaded")
-check(#ns.games == 3 and ns.games.drift and ns.games.outlaws and ns.games.rally, "all three games registered")
+check(#ns.games == 4 and ns.games.drift and ns.games.outlaws and ns.games.rally and ns.games.deatholme, "all four games registered")
 
 -- a scripted controller: hold and press actions by name
 local function pad(held, pressed)

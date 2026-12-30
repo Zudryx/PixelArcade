@@ -130,7 +130,7 @@ local function fire(event, ...)
 end
 fire("ADDON_LOADED", ADDON)
 check(ns.db and PixelArcadeDB == ns.db, "settings loaded")
-check(#ns.games == 3 and ns.games.drift and ns.games.outlaws and ns.games.rally, "all three games registered")
+check(#ns.games == 4 and ns.games.drift and ns.games.outlaws and ns.games.rally and ns.games.deatholme, "all four games registered")
 
 -- a scripted controller: hold and press actions by name
 local function pad(held, pressed)
@@ -1275,7 +1275,7 @@ local n = #sounds
 ns.Sound("select")
 check(#sounds == n, "no sound when it is off")
 SlashCmdList.PIXELARCADE("scores")
-check(chat[#chat - 1]:find("TANARIS OUTLAWS") and chat[#chat]:find("FLATS RALLY"), "/pixel scores lists every game")
+check(chat[#chat - 2]:find("TANARIS OUTLAWS") and chat[#chat - 1]:find("FLATS RALLY") and chat[#chat]:find("DEATHOLME"), "/pixel scores lists every game")
 check(#UISpecialFrames == 1, "esc can close the window when it is not playing")
 -- the CRT look
 local scr = A.screen
@@ -1290,6 +1290,226 @@ SlashCmdList.PIXELARCADE("crt strong")
 check(scr.crt:IsShown() and scr.scan.__alpha > 0.3, "/pixel crt strong darkens the scanlines")
 SlashCmdList.PIXELARCADE("crt on")
 check(ns.db.crt == "soft" and scr.scan.__alpha < 0.3, "/pixel crt on is the soft look")
+
+-- Deatholme
+do
+  local def = ns.games.deatholme
+  local G = def.logic
+  local STEP = ns.STEP
+  local function steps(s, n, held, pressed)
+    local r
+    for _ = 1, n do r = def.Update(s, pad(held or {}, pressed or {}), STEP); if r then return r end end
+  end
+  local function tap(s, held, pressed) return def.Update(s, pad(held or {}, pressed), STEP) end
+  local function fresh()
+    local s = def.New(7)
+    steps(s, 100)
+    s.foes, s.ghoulT, s.batT = {}, 99, 99
+    return s
+  end
+  local function calm(s) s.foes = {}; s.ghoulT, s.batT = 99, 99; for _, l in ipairs(s.lynxes) do l.dead = true end end
+
+  local s = def.New(7)
+  check(s.phase == "ready" and s.hp == 16 and s.shards == 5 and s.whip == 1 and s.lives == 3 and s.time == 300,
+        "Deatholme starts with full health, five shards, the leather whip, three lives and 300 on the clock")
+  steps(s, 100)
+  check(s.phase == "play", "the stage title gives way to play")
+  -- walking
+  s = fresh(); calm(s)
+  local p = s.player
+  local x0 = p.x
+  steps(s, 60, { right = true }); calm(s)
+  check(math.abs(p.x - x0 - 60) < 1.5 and p.face == 1, "she walks 60 pixels a second")
+  -- the jump: a fixed arc, no steering
+  s = fresh(); calm(s); p = s.player
+  x0 = p.x
+  tap(s, { right = true }, { jump = true })
+  check(p.state == "air" and p.vx == 60, "a running jump carries her forward")
+  local top, airSteps = p.y, 0
+  while p.state == "air" and airSteps < 200 do
+    tap(s, { left = true }); calm(s); airSteps = airSteps + 1
+    top = math.min(top, p.y)
+  end
+  check(G.GROUND - top > 26 and G.GROUND - top < 30, "the jump rises about 28 pixels")
+  check(airSteps > 38 and airSteps < 46, "and lasts about 0.7 seconds")
+  check(p.x > x0 + 38, "holding the other way in the air does not steer")
+  -- the whip: a wind-up, then the crack; the chain lengthens at level 3
+  s = fresh(); calm(s); p = s.player
+  tap(s, {}, { whip = true })
+  check(p.attack and not G.WhipBox(s), "the whip winds up before it lands")
+  steps(s, 11)
+  local wx, wy, ww = G.WhipBox(s)
+  check(wx and ww == 24 and wx > p.x, "then cracks forward 24 pixels")
+  steps(s, 20)
+  check(p.attack == nil and G.WhipBox(s) == nil, "and the swing ends")
+  x0 = p.x
+  tap(s, { right = true }, { whip = true }); steps(s, 8, { right = true })
+  check(p.x == x0, "she plants her feet to swing")
+  steps(s, 30)
+  s.whip = 3
+  tap(s, {}, { whip = true }); steps(s, 11)
+  wx, wy, ww = G.WhipBox(s)
+  check(ww == 36, "the long chain reaches 36 pixels")
+  steps(s, 30)
+  -- crouching whip strikes low
+  tap(s, { down = true }, { whip = true }); steps(s, 11, { down = true })
+  local _, wyLow = G.WhipBox(s)
+  check(p.crouch and wyLow > wy, "down + whip cracks it low")
+  steps(s, 30)
+  -- a ghoul struck by the whip falls; a lamp struck drops what it holds
+  s = fresh(); calm(s); p = s.player
+  p.x = 130
+  s.foes[1] = { kind = "ghoul", x = 152, y = G.GROUND, hp = 1, face = -1, t = 0, rise = 0 }
+  local score0 = s.score
+  tap(s, {}, { whip = true }); steps(s, 12)
+  check(#s.foes == 0 and s.score == score0 + 100, "the whip fells a ghoul for 100 points")
+  steps(s, 30); calm(s)
+  local lamp = s.lamps[2]                          -- the one holding a fel crystal
+  p.x = lamp.x - 20; p.face = 1
+  tap(s, {}, { whip = true }); steps(s, 12)
+  check(not lamp.lit and #s.items == 1 and s.items[1].kind == "crystal", "whipping a lamp drops what it holds")
+  steps(s, 60); calm(s)
+  p.x = s.items[1].x; steps(s, 2)
+  check(s.whip == 2 and #s.items == 0, "a fel crystal upgrades the whip")
+  -- getting hit: thrown back, two seconds untouchable
+  s = fresh(); calm(s); p = s.player
+  p.x = 120; p.face = 1
+  G.Hurt(s, 2, 130)
+  check(s.hp == 14 and p.state == "hurt" and p.vx < 0 and p.vy < 0 and p.safe == 2, "a hit throws her back, away from the foe")
+  G.Hurt(s, 2, 130)
+  check(s.hp == 14, "no second hit while she blinks")
+  steps(s, 60); calm(s)
+  check(p.state == "ground", "she lands after the knockback")
+  -- stairs: up at the foot climbs, and the top lands her on the ledge
+  s = fresh(); calm(s); p = s.player
+  local sr = G.STAGES[1].stairs[1]
+  p.x, s.cam = sr[1] + 3, sr[1] - 100
+  tap(s, { up = true })
+  check(p.state == "stairs" and p.x == sr[1], "up at a staircase's foot steps onto it")
+  tap(s, {}, { jump = true })
+  check(p.state == "stairs", "no jumping on stairs")
+  steps(s, 90, { up = true }); calm(s)
+  check(p.state == "ground" and p.y == sr[4] and p.x == sr[3], "climbing to the top puts her on the ledge")
+  -- on the stair a hit doesn't knock her off
+  p.x = sr[3]; tap(s, { down = true })
+  check(p.state == "stairs", "down at the top steps back onto the stair")
+  steps(s, 30, { down = true })
+  G.Hurt(s, 2, p.x + 10)
+  check(p.state == "stairs" and s.hp == 14, "a hit on the stairs hurts but doesn't throw her off")
+  -- walking off a ledge drops straight down
+  s = fresh(); calm(s); p = s.player
+  local l = G.STAGES[1].ledges[1]
+  p.x, p.y, s.cam = l[2] - 2, l[3], l[2] - 120
+  steps(s, 10, { right = true })
+  check(p.state == "air" and p.vx == 0, "walking off a ledge drops straight down")
+  steps(s, 60); calm(s)
+  check(p.state == "ground" and p.y == G.GROUND, "and lands on the road")
+  -- the pit under the ledge costs a life; dying costs the upgrades
+  s = fresh(); calm(s); p = s.player
+  s.whip, s.sub, s.shards = 3, "axe", 20
+  p.x, s.cam = 850, 760
+  steps(s, 60); calm(s)
+  check(s.phase == "dying", "falling into a pit is deadly")
+  steps(s, 130)
+  check(s.lives == 2 and s.phase == "ready" and s.whip == 1 and s.sub == nil and s.shards == 5 and s.hp == 16,
+        "a lost life costs the whip upgrades, the thrown weapon and the shards")
+  check(s.player.x >= 40 and s.player.x <= 1120, "and starts again at the last checkpoint")
+  -- the thrown weapon: up + whip, one shard a throw
+  s = fresh(); calm(s); p = s.player
+  s.sub, s.shards = "dagger", 2
+  tap(s, { up = true }, { whip = true })
+  check(#s.shots == 1 and s.shots[1].kind == "dagger" and s.shards == 1 and not p.attack, "up + whip throws the dagger for a shard")
+  steps(s, 120)
+  s.shards = 0
+  tap(s, { up = true }, { whip = true })
+  check(#s.shots == 0 and p.attack, "with no shards, up + whip just cracks the whip")
+  steps(s, 30)
+  s.sub, s.shards = "axe", 3
+  tap(s, { up = true }, { whip = true })
+  local axe = s.shots[1]
+  check(axe and axe.kind == "axe" and axe.vy < 0, "the axe is thrown in a high arc")
+  steps(s, 30)
+  check(axe.vy > 0, "and comes down")
+  -- the timer
+  s = fresh(); calm(s)
+  s.time = 0.01
+  steps(s, 2)
+  check(s.phase == "dying", "running out of time costs a life")
+  -- the boss's courtyard
+  s = fresh(); calm(s); p = s.player
+  local st = G.STAGES[1]
+  p.x, s.cam, s.reached = st.arena + 100, st.arena - 10, st.arena
+  steps(s, 30, { right = true })
+  check(s.gate and s.cam == st.arena and s.boss and s.boss.kind == "banshee", "walking into the courtyard shuts the gate and wakes the Wailing Banshee")
+  steps(s, 120, { left = true })
+  check(p.x >= st.arena + 18, "the gate keeps her in")
+  check(s.boss.mode ~= "wake", "the banshee starts her swoops")
+  s.bossHp = 1
+  s.boss.flash = 0
+  s.boss.mode = "hover"
+  G.Hurt(s, 0, nil); p.safe = 99
+  s.boss.x, s.boss.y = p.x + 20, p.y - 20
+  s.boss.hx, s.boss.hy = s.boss.x, s.boss.y
+  p.state, p.face = "ground", 1
+  tap(s, {}, { whip = true }); steps(s, 12)
+  check(s.bossHp == 0 and s.boss.mode == "dead", "the whip finishes her")
+  steps(s, 160)
+  local orb
+  for _, it in ipairs(s.items) do if it.kind == "orb" then orb = it end end
+  check(orb and orb.landed, "she leaves a light that falls to the ground")
+  p.x = orb.x
+  steps(s, 2)
+  check(s.phase == "clear", "taking it clears the stage")
+  local before = s.score
+  local r = steps(s, 60 * 20)
+  check(s.score > before and s.time < 1 and r == "over", "the time left and the shards count into the score, then the game ends")
+  -- items fall to the ground and fade
+  s = fresh(); calm(s)
+  s.items[1] = { kind = "roast", x = 200, y = 120, vy = 0, t = 0 }
+  steps(s, 60)
+  check(s.items[1].landed and s.items[1].y == G.GROUND, "a dropped item falls to the road")
+  steps(s, 60 * 7)
+  check(#s.items == 0, "and fades if left")
+  -- foes rise and fly in along their stretches
+  s = def.New(3); steps(s, 100)
+  steps(s, 60 * 6)
+  local kinds = {}
+  for _, f in ipairs(s.foes) do kinds[f.kind] = true end
+  check(kinds.ghoul, "ghouls rise along the road")
+  -- a long random run never errors
+  for seed = 1, 3 do
+    s = def.New(seed)
+    local rnd = ns.Random(seed)
+    local held, pressed = {}, {}
+    for i = 1, 60 * 90 do
+      if i % 10 == 0 then
+        held = { left = rnd() < 0.2, right = rnd() < 0.6, up = rnd() < 0.15, down = rnd() < 0.1 }
+        pressed = { whip = rnd() < 0.5, jump = rnd() < 0.2 }
+      else pressed = {} end
+      local res = def.Update(s, pad(held, pressed), STEP)
+      if res then break end
+    end
+  end
+  check(true, "ninety seconds of random play runs clean")
+  -- every sprite the game draws is on the sheet
+  for k in pairs(missing) do missing[k] = nil end
+  s = def.New(1); steps(s, 100)
+  local scr = ns.NewScreen(UIParent)
+  for _, sc in ipairs({ "play", "ready", "clear" }) do
+    s.phase = sc
+    scr:Begin(); def.Draw(s, scr); scr:End()
+  end
+  s.boss = { kind = "banshee", x = 100, y = 90, t = 0.2, mode = "hover", hx = 100, hy = 90 }
+  s.shots[1] = { kind = "axe", x = 50, y = 100, vx = 0, vy = 0, t = 0, face = 1, hit = {} }
+  s.items[1] = { kind = "orb", x = 60, y = 176, t = 0, landed = true, keep = true }
+  s.player.attack = { t = 0.05, hit = {} }
+  scr:Begin(); def.Draw(s, scr); scr:End()
+  s.player.attack.t = 0.15
+  scr:Begin(); def.Draw(s, scr); scr:End()
+  s.player.attack.t = 0.2
+  scr:Begin(); def.Draw(s, scr); scr:End()
+  check(next(missing) == nil, "every Deatholme sprite is on the sheet")
+end
 
 -- reopening the window while a game is paused takes the keyboard back
 do

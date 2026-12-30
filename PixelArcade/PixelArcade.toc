@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Pixel Arcade
-## Notes: An arcade of original NES-style games: Fel Drift, Tanaris Outlaws and Flats Rally. /pixel to play.
+## Notes: An arcade of original NES-style games: Fel Drift, Tanaris Outlaws, Flats Rally and Deatholme. /pixel to play.
 ## Author: Zudryx
-## Version: 0.12.0
+## Version: 0.13.0-test
 ## License: GPL-3.0-or-later
 ## SavedVariables: PixelArcadeDB
 ## IconTexture: Interface\AddOns\PixelArcade\Art\Icon
@@ -17,5 +17,6 @@ Games\OutlawsMaps.lua
 Games\TanarisOutlaws.lua
 Games\FlatsTracks.lua
 Games\FlatsRally.lua
+Games\Deatholme.lua
 Hub.lua
 Launch.lua

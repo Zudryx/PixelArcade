@@ -23,6 +23,8 @@ local KEYS = {
   ok = { "SPACE", "ENTER", "X", "K" }, pause = { "P" },
   -- Flats Rally: X the gas, Z the turbo
   gas = { "X", "K" }, turbo = { "Z", "J" },
+  -- Deatholme: Z the whip (B), X the jump (A)
+  whip = { "Z", "J" }, jump = { "X", "K" },
 }
 local Input = { held = {}, pressed = {} }
 ns.Input = Input
@@ -176,15 +178,16 @@ local function drawStars(screen)
   end
 end
 
+local ROW = 18     -- menu row spacing: room for four cabinets, high scores and the notes
 local function drawMenu(screen)
   drawStars(screen)
   screen:Text("PIXEL ARCADE", W / 2, 14, 0.72, 0.97, 0.1, "center", 2)
   screen:Text("ORIGINAL NES-STYLE GAMES", W / 2, 34, 0.99, 0.63, 0.27, "center")
   for i, def in ipairs(ns.games) do
-    local y = 52 + (i - 1) * 22
+    local y = 52 + (i - 1) * ROW
     local on = i == A.choice
     if on then
-      screen:Rect(20, y - 4, W - 40, 20, 0.15, 0.12, 0.25, 1, "BACKGROUND")
+      screen:Rect(20, y - 2, W - 40, 16, 0.15, 0.12, 0.25, 1, "BACKGROUND")
       if floor(A.t * 3) % 2 == 0 then screen:Text(">", 26, y + 3, 1, 1, 1) end
     end
     screen:SpriteC(type(def.icon) == "function" and def.icon() or def.icon, 46, y + 6)
@@ -193,22 +196,22 @@ local function drawMenu(screen)
   end
   do -- HIGH SCORES, under the games
     local i = #ns.games + 1
-    local y = 52 + (i - 1) * 22
+    local y = 52 + (i - 1) * ROW
     local on = i == A.choice
     if on then
-      screen:Rect(20, y - 4, W - 40, 16, 0.15, 0.12, 0.25, 1, "BACKGROUND")
+      screen:Rect(20, y - 4, W - 40, 15, 0.15, 0.12, 0.25, 1, "BACKGROUND")
       if floor(A.t * 3) % 2 == 0 then screen:Text(">", 26, y, 1, 1, 1) end
     end
     screen:Text("HIGH SCORES", 66, y, on and 0.99 or 0.6, on and 0.85 or 0.6, on and 0.47 or 0.6)
   end
   local def = ns.games[A.choice]
   if not def then
-    local y = 54 + (#ns.games + 1) * 22
-    screen:Text("THIS ACCOUNT, AND YOUR", W / 2, y, 0.7, 0.7, 0.8, "center")
+    local y = 54 + (#ns.games + 1) * ROW
+    screen:Text("THIS ACCOUNT AND YOUR", W / 2, y, 0.7, 0.7, 0.8, "center")
     screen:Text("GUILD AND GROUP", W / 2, y + 10, 0.7, 0.7, 0.8, "center")
   end
   if def then
-    local y = 54 + (#ns.games + 1) * 22
+    local y = 54 + (#ns.games + 1) * ROW
     for i, line in ipairs(def.about or {}) do screen:Text(line, W / 2, y + (i - 1) * 9, 0.7, 0.7, 0.8, "center") end
     y = y + 21
     for i, line in ipairs(def.controls or {}) do screen:Text(line, W / 2, y + (i - 1) * 9, 0.45, 0.8, 0.95, "center") end

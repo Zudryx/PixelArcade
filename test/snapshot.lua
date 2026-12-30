@@ -87,6 +87,50 @@ elseif which == "pause" or which == "over" or which == "victory" then
     A.game.score, A.game.stage, A.game.victory, A.game.cleared = 61250, 5, 3, 3
   end
   A.Draw()
+elseif which == "dm" then
+  -- a staged Deatholme scene: dm <scene> 0 0 <out>
+  local def, G = ns.games.deatholme, ns.games.deatholme.logic
+  local s = def.New(1)
+  s.phase = "play"
+  local scene = arg[2]
+  local p = s.player
+  local function hold(t, held) for _ = 1, math.floor(t * 60) do def.Update(s, pad(held or {}), ns.STEP) end end
+  if scene == "start" then
+    hold(0.2)
+    p.x = 120; s.cam = 0
+    s.foes[#s.foes + 1] = { kind = "ghoul", x = 176, y = 176, hp = 1, face = -1, t = 0.3, rise = 0 }
+    s.foes[#s.foes + 1] = { kind = "bat", x = 210, y = 112, baseY = 112, hp = 1, face = -1, t = 0, mode = "wave" }
+    s.sub, s.shards, s.whip = "axe", 12, 2
+    p.attack = { t = 0.2, low = false, hit = {} }
+  elseif scene == "stairs" then
+    p.x, p.y = 676, 152; p.state, p.stair, p.face = "stairs", 1, 1; p.walkT = 0.1
+    s.cam = 560
+    s.sub, s.whip = "dagger", 3
+    s.shots[1] = { kind = "dagger", mine = true, x = 720, y = 128, vx = 0, vy = 0, face = 1, hit = {} }
+  elseif scene == "ledge" then
+    p.x, p.y = 900, 128; p.face = -1
+    s.cam = 800
+    s.foes[#s.foes + 1] = { kind = "bat", x = 850, y = 96, baseY = 96, hp = 1, face = 1, t = 0.1, mode = "wave" }
+    p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3
+  elseif scene == "lynx" then
+    p.x = 1240; s.cam = 1150
+    s.foes = {}
+    s.foes[1] = { kind = "lynx", x = 1300, y = 176, hp = 1, mode = "sit", face = -1 }
+    s.foes[2] = { kind = "lynx", x = 1350, y = 150, vx = 0, vy = 0, hp = 1, mode = "leap", face = -1 }
+    s.foes[3] = { kind = "ghoul", x = 1200, y = 176, hp = 1, face = 1, t = 0, rise = 0.2 }
+    p.crouch = true; p.attack = { t = 0.22, low = true, hit = {} }; p.face = 1
+    s.items[1] = { kind = "roast", x = 1270, y = 176, vy = 0, t = 0, landed = true }
+    s.items[2] = { kind = "big", x = 1220, y = 176, vy = 0, t = 0, landed = true }
+  elseif scene == "boss" then
+    p.x = 1620; s.cam = 1536; s.gate = true
+    s.boss = { kind = "banshee", x = 1700, y = 96, t = 0.5, mode = "hover", hx = 1700, hy = 96 }
+    s.bossHp = 10; s.hp = 9
+    p.state, p.vx, p.vy, p.jumped, p.y = "air", 60, -40, true, 160
+    p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3
+  elseif scene == "ready" then
+    s.phase = "ready"
+  end
+  screen:Begin(); def.Draw(s, screen); screen:End()
 else
   local def = ns.games[which]
   local s = def.New(seed)

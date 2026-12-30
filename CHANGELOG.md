@@ -2,6 +2,12 @@
 
 Pixel Arcade was called Pixelwright up to 0.7.4.
 
+## Unreleased
+
+- New game, in testing: Deatholme, stage 1 (the Ghostlands road and the Wailing Banshee). A blood elf hunter with a fel-chain whip, played like the classic castle-crawling platformers: delayed forward whip and low whip, fixed jump arc, stairs, knockback, arcane shards for the thrown dagger and axe, two whip upgrades, a stage timer.
+- The arcade menu's rows are a little closer together, to fit four games.
+- Fixed: the high scores screen's note had a comma the pixel font can't draw.
+
 ## 0.12.0
 
 - Fixed: closing the window while a game was paused, then opening it again, left the arrow keys working the game world instead of the pause menu. The window now takes the keyboard back whenever it opens (outside combat).
