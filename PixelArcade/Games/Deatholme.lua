@@ -14,11 +14,15 @@ Ghostlands to Deatholme, played like the classic castle-crawling platformers:
   No jumping on stairs, and a hit there doesn't knock you off.
 - a hit throws you back in an arc (into a pit, if you're careless) and you
   blink, untouchable, for two seconds.
-- arcane shards, from lamps and fallen foes, power the sub-weapon: up + whip
-  throws it. Dying costs you the whip upgrades, the sub-weapon and your shards.
-- each stage has a timer; it running out costs a life.
+- arcane shards, from lamps and fallen foes, power the thrown weapon: up +
+  whip throws it. The dagger flies straight, the axe arcs, Sunwell water bursts
+  into holy fire on the floor, the hourglass stops every foe for a moment.
+  Double and triple shot let two or three fly at once.
+- dying costs you the whip upgrades, the thrown weapon, the shot upgrade and
+  your shards. Each stage has a timer; it running out costs a life.
 
-This build has stage 1, the Ghostlands road, ending with the Wailing Banshee.
+This build has stage 1, the Ghostlands road (the Wailing Banshee), and stage 2,
+Windrunner Village and the Spire (the Great Gargoyle).
 ]]
 
 local _, ns = ...
@@ -29,7 +33,7 @@ local floor, abs, max, min = math.floor, math.abs, math.max, math.min
 ---------------------------------------------------------------- tuning
 
 local HUD = 40
-local GROUND = 176            -- the road's surface (feet rest here)
+local GROUND = 176            -- the floor's surface (feet rest here)
 local WALK = 60               -- px/s
 local CLIMB = 40              -- px/s along a stair, each axis
 local JUMP_V = 160            -- takeoff speed: a 28 px high, 0.7 s arc
@@ -40,21 +44,28 @@ local WIND1, WIND2, CRACK, ATTACK_END = 0.10, 0.18, 0.30, 0.36   -- whip timing
 local THROW_TIME = 0.26
 local HURT_VX, HURT_VY = 64, 150
 local SAFE_TIME = 2.0         -- untouchable after a hit
+local INVISIBLE_TIME = 6.0    -- the invisibility potion
+local FREEZE_TIME = 3.0       -- the hourglass
+local HOURGLASS_COST = 5
 local MAX_HP = 16
 local START_TIME = 300
 local WHIP_LEN = { 24, 24, 36 }
 local WHIP_DMG = { 1, 2, 2 }
 G.WHIP_LEN, G.WHIP_DMG = WHIP_LEN, WHIP_DMG
 G.GROUND, G.HUD = GROUND, HUD
+G.HOURGLASS_COST, G.FREEZE_TIME, G.INVISIBLE_TIME = HOURGLASS_COST, FREEZE_TIME, INVISIBLE_TIME
 
----------------------------------------------------------------- stage 1: the Ghostlands road
+---------------------------------------------------------------- the stages
 -- x runs left to right in pixels; y is screen rows, feet on the surface.
+-- Each stage brings its own tiles, foes placed where they wait, stretches
+-- where foes keep coming, and its boss.
 
 local STAGES = {
   {
     name = "THE GHOSTLANDS ROAD",
     length = 1792,
-    pits = { { 820, 960 } },                                    -- gaps in the road
+    look = "road",
+    pits = { { 820, 960 } },                                    -- gaps in the floor
     ledges = { { 700, 1052, 128 } },                            -- x0, x1, surface y
     stairs = { { 652, 176, 700, 128 }, { 1100, 176, 1052, 128 } },  -- bottom x, y, top x, y
     trees = { 96, 300, 560, 1180, 1420 },
@@ -65,15 +76,58 @@ local STAGES = {
       { 880, 128, "axe" }, { 990, 128, "bag_r" }, { 1150, 176, "shard" }, { 1260, 176, "roast" },
       { 1370, 176, "big" }, { 1480, 176, "shard" }, { 1600, 176, "shard" }, { 1740, 176, "big" },
     },
-    ghouls = { { 0, 640 }, { 1110, 1500 } },                    -- stretches where ghouls rise
-    bats = { { 700, 1052 }, { 1250, 1500 } },                   -- stretches where bats fly in
-    lynxes = { 1220, 1330, 1450 },
+    placed = { { "lynx", 1220 }, { "lynx", 1330 }, { "lynx", 1450 } },
+    spawns = {                                                  -- kind, from x, to x, every (s), most at once
+      { "ghoul", 0, 640, 1.4, 3 }, { "ghoul", 1110, 1500, 1.4, 3 },
+      { "bat", 700, 1052, 2.6, 2 }, { "bat", 1250, 1500, 2.6, 2 },
+    },
+    blocks = {},
     checkpoints = { 40, 1120, 1548 },
     arena = 1536,                                               -- the boss's courtyard begins
     boss = "banshee",
   },
+  {
+    name = "WINDRUNNER SPIRE",
+    length = 2304,
+    look = "spire",
+    pits = { { 560, 660 }, { 1460, 1494 } },
+    ledges = { { 448, 760, 128 }, { 792, 900, 128 }, { 1250, 1400, 128 } },   -- the gallery, broken at 760-792
+    stairs = { { 400, 176, 448, 128 }, { 948, 176, 900, 128 }, { 1202, 176, 1250, 128 } },
+    banners = { 120, 330, 1010, 1170, 1560, 1750, 1950 },
+    webs = { 0, 610, 1300, 2000 },
+    lamps = {
+      { 90, 150, "shard" }, { 200, 150, "sub_water" }, { 300, 150, "shard" }, { 480, 102, "multi2" },
+      { 590, 102, "shard" }, { 700, 102, "big" }, { 850, 102, "potion" }, { 1000, 150, "shard" },
+      { 1110, 150, "crystal" }, { 1300, 102, "hourglass" }, { 1380, 102, "shard" }, { 1560, 150, "roast" },
+      { 1660, 150, "big" }, { 1770, 150, "naaru" }, { 1880, 150, "multi3" }, { 1990, 150, "crystal" },
+      { 2120, 150, "shard" }, { 2240, 150, "big" },
+    },
+    placed = {
+      { "acolyte", 260 }, { "acolyte", 380 }, { "ranger", 700, 128 }, { "acolyte", 1100 },
+      { "ranger", 1360, 128 }, { "acolyte", 1800 }, { "ranger", 1920 },
+    },
+    spawns = {
+      { "shade", 150, 700, 3.2, 2 }, { "gargoyle", 1000, 1440, 2.8, 2 }, { "shade", 1550, 2000, 2.8, 2 },
+    },
+    blocks = { 620, 860, 1600, 1700 },                          -- loose blocks overhead
+    checkpoints = { 40, 960, 1520, 2060 },
+    arena = 2048,
+    boss = "greatgargoyle",
+  },
 }
 G.STAGES = STAGES
+
+-- how each look is drawn
+local LOOKS = {
+  road = { wall = "dm_wall", wallW = 80, wallY = GROUND - 44, ground = "dm_ground", groundW = 64,
+           ledge = "dm_ledge", ledgeDy = 0, step = "dm_step", stepfill = "dm_stepfill", pitedge = "dm_pitedge",
+           lamp = "dm_lamp", lampW = 9, lampH = 25, banner = "dm_banner", bannerY = GROUND - 37, sky = true },
+  spire = { wall = "dm_spire_wall", wallW = 96, wallY = HUD, ground = "dm_spire_floor", groundW = 32,
+            ledge = "dm_gallery", ledgeDy = -12, step = "dm_spire_step", stepfill = "dm_spire_stepfill",
+            pitedge = "dm_spire_pitedge", lamp = "dm_sconce", lampW = 9, lampH = 13, banner = "dm_spire_banner",
+            bannerY = HUD + 12 },
+}
+G.LOOKS = LOOKS
 
 function G.Stage(s) return STAGES[s.stage] end
 
@@ -105,35 +159,52 @@ end
 
 ---------------------------------------------------------------- set-up
 
+local FOE_HP = { ghoul = 1, bat = 1, lynx = 1, shade = 1, gargoyle = 2, acolyte = 2, ranger = 2, crawler = 1 }
+
 local function newPlayer(x)
   return { x = x, y = GROUND, vx = 0, vy = 0, face = 1, state = "ground", crouch = false,
            attack = nil, throw = nil, safe = 0, stair = nil, walkT = 0 }
 end
 
-local function respawn(s)
+local function placeFoe(s, kind, x, y)
+  local f = { kind = kind, x = x, y = y or GROUND, hp = FOE_HP[kind], face = -1, t = 0 }
+  if kind == "lynx" then f.mode = "sit" end
+  if kind == "ranger" then f.cool = 1.0 + (x % 7) * 0.1 end
+  if kind == "acolyte" then f.cool = 1.6; f.mode = "walk"; f.home = x end
+  s.foes[#s.foes + 1] = f
+  return f
+end
+
+-- start (or start again) at the last checkpoint reached in this stage
+local function respawn(s, keep)
   local st = G.Stage(s)
   local cx = st.checkpoints[1]
   for _, c in ipairs(st.checkpoints) do if c <= s.reached then cx = c end end
   s.player = newPlayer(cx)
   s.hp = MAX_HP
   s.time = START_TIME
-  s.whip, s.sub, s.shards = 1, nil, 5
+  if not keep then
+    s.whip, s.sub, s.shards, s.multi = 1, nil, 5, 1
+  end
   s.foes, s.items, s.shots, s.fx = {}, {}, {}, {}
   s.lamps = {}
   for i, l in ipairs(st.lamps) do s.lamps[i] = { x = l[1], y = l[2], drop = l[3], lit = true } end
-  s.lynxes = {}
-  for _, x in ipairs(st.lynxes) do
-    if x > cx + 60 then s.lynxes[#s.lynxes + 1] = { kind = "lynx", x = x, y = GROUND, hp = 1, mode = "sit", face = -1 } end
+  for _, pf in ipairs(st.placed) do
+    if pf[2] > cx + 60 then placeFoe(s, pf[1], pf[2], pf[3]) end
   end
-  for _, l in ipairs(s.lynxes) do s.foes[#s.foes + 1] = l end
-  s.ghoulT, s.batT = 1.0, 2.5
+  s.spawnT = {}
+  for i in ipairs(st.spawns) do s.spawnT[i] = 1.0 + i * 0.4 end
+  s.blocks = {}
+  for i, bx in ipairs(st.blocks) do s.blocks[i] = { x = bx, y = HUD + 8, mode = "hang", t = 0 } end
   s.boss, s.bossHp, s.gate = nil, 16, false
+  s.freeze, s.invisible, s.flashWhite = 0, 0, nil
   s.phase = "ready"
   s.wait = 1.5
   s.cam = max(0, min(cx - 80, st.length - W))
   s.forceArena = cx >= st.arena
   if s.forceArena then s.cam = st.arena end
 end
+G.Respawn = respawn
 
 function G.New(seed)
   local s = { t = 0, seed = seed or 1, score = 0, lives = 3, stage = 1, reached = 0 }
@@ -141,6 +212,14 @@ function G.New(seed)
   respawn(s)
   return s
 end
+
+-- on to the next stage, keeping the whip, the thrown weapon and the shards
+local function nextStage(s)
+  s.stage = s.stage + 1
+  s.reached = 0
+  respawn(s, true)
+end
+G.NextStage = nextStage
 
 local function rand(s)
   -- a small LCG, so a game plays the same from the same seed
@@ -162,10 +241,13 @@ end
 
 local FOE_BOX = {                -- half width, height above the feet (or around the middle, for fliers)
   ghoul = { 6, 30 }, lynx = { 10, 12 }, bat = { 6, 8 }, banshee = { 12, 26 },
+  ranger = { 6, 30 }, acolyte = { 6, 30 }, crawler = { 4, 6 },
+  shade = { 6, 18 }, gargoyle = { 9, 12 }, greatgargoyle = { 16, 30 },
 }
+local FLIERS = { bat = true, banshee = true, shade = true, gargoyle = true, greatgargoyle = true }
 local function foeBox(f)
   local b = FOE_BOX[f.kind]
-  if f.kind == "bat" or f.kind == "banshee" then return f.x - b[1], f.y - b[2] / 2, b[1] * 2, b[2] end
+  if FLIERS[f.kind] then return f.x - b[1], f.y - b[2] / 2, b[1] * 2, b[2] end
   return f.x - b[1], f.y - b[2], b[1] * 2, b[2]
 end
 G.FoeBox = foeBox
@@ -185,7 +267,7 @@ end
 
 local function hurt(s, dmg, fromX)
   local p = s.player
-  if p.safe > 0 or p.state == "dead" or s.phase ~= "play" then return end
+  if p.safe > 0 or (s.invisible or 0) > 0 or p.state == "dead" or s.phase ~= "play" then return end
   s.hp = max(0, s.hp - dmg)
   p.safe = SAFE_TIME
   p.attack, p.throw = nil, nil
@@ -220,15 +302,31 @@ end
 
 local function throwSub(s)
   local p = s.player
-  if not s.sub or s.shards < 1 then return false end
-  for _, sh in ipairs(s.shots) do if sh.mine then return false end end   -- one in the air at a time
+  if not s.sub then return false end
+  if s.sub == "hourglass" then
+    if s.shards < HOURGLASS_COST or s.freeze > 0 then return false end
+    s.shards = s.shards - HOURGLASS_COST
+    s.freeze = FREEZE_TIME
+    p.throw = THROW_TIME
+    ns.Sound("powerup")
+    return true
+  end
+  if s.shards < 1 then return false end
+  local mine = 0
+  for _, sh in ipairs(s.shots) do if sh.mine then mine = mine + 1 end end
+  if mine >= (s.multi or 1) then return false end          -- one in the air at a time, more with a shot upgrade
   s.shards = s.shards - 1
   local hand = p.y - ((p.crouch and p.state == "ground") and 14 or 24)
+  local shot
   if s.sub == "dagger" then
-    s.shots[#s.shots + 1] = { kind = "dagger", mine = true, x = p.x + p.face * 8, y = hand, vx = p.face * 210, vy = 0, face = p.face, hit = {} }
-  else
-    s.shots[#s.shots + 1] = { kind = "axe", mine = true, x = p.x + p.face * 6, y = hand, vx = p.face * 95, vy = -270, face = p.face, t = 0, hit = {} }
+    shot = { kind = "dagger", x = p.x + p.face * 8, y = hand, vx = p.face * 210, vy = 0 }
+  elseif s.sub == "axe" then
+    shot = { kind = "axe", x = p.x + p.face * 6, y = hand, vx = p.face * 95, vy = -270, t = 0 }
+  else -- Sunwell water: a short lob that bursts into holy fire where it lands
+    shot = { kind = "water", x = p.x + p.face * 6, y = hand, vx = p.face * 80, vy = -120, t = 0 }
   end
+  shot.mine, shot.face, shot.hit = true, p.face, {}
+  s.shots[#s.shots + 1] = shot
   p.throw = THROW_TIME
   ns.Sound("out_shoot")
   return true
@@ -348,23 +446,8 @@ local function updatePlayer(s, input, dt)
   if p.y > H + 16 then die(s) end
 end
 
+
 ---------------------------------------------------------------- foes
-
-local function spawnGhoul(s)
-  local p = s.player
-  local side = rand(s) < 0.5 and -1 or 1
-  local x = side < 0 and s.cam - 8 or s.cam + W + 8
-  if inPit(G.Stage(s), x) then return end
-  s.foes[#s.foes + 1] = { kind = "ghoul", x = x, y = GROUND, hp = 1, face = side < 0 and 1 or -1, t = 0, rise = 0.4 }
-end
-
-local function spawnBat(s)
-  local p = s.player
-  local side = p.face > 0 and 1 or -1           -- they come at you from ahead
-  local x = side > 0 and s.cam + W + 8 or s.cam - 8
-  local y = p.y - 40 - rand(s) * 20
-  s.foes[#s.foes + 1] = { kind = "bat", x = x, y = y, baseY = p.y - 18, hp = 1, face = -side, t = 0, mode = "dive" }
-end
 
 local function count(s, kind)
   local n = 0
@@ -372,46 +455,71 @@ local function count(s, kind)
   return n
 end
 
-local function inStretch(list, x)
-  for _, z in ipairs(list) do if x >= z[1] and x <= z[2] then return true end end
-  return false
+local function spawn(s, kind)
+  local p, st = s.player, G.Stage(s)
+  if kind == "ghoul" then
+    -- clawing up out of the floor at either edge of the screen
+    local side = rand(s) < 0.5 and -1 or 1
+    local x = side < 0 and s.cam - 8 or s.cam + W + 8
+    if inPit(st, x) then return end
+    local f = placeFoe(s, "ghoul", x)
+    f.face, f.rise = side < 0 and 1 or -1, 0.4
+  elseif kind == "bat" or kind == "gargoyle" then
+    -- swooping in from ahead of you
+    local side = p.face > 0 and 1 or -1
+    local f = placeFoe(s, kind, side > 0 and s.cam + W + 8 or s.cam - 8, p.y - 40 - rand(s) * 20)
+    f.baseY, f.face, f.mode = p.y - 18, -side, "dive"
+  elseif kind == "shade" then
+    -- drifting through the walls in long waves, at the height you were
+    local side = rand(s) < 0.6 and (p.face > 0 and 1 or -1) or (p.face > 0 and -1 or 1)
+    local f = placeFoe(s, "shade", side > 0 and s.cam + W + 10 or s.cam - 10, p.y - 18)
+    f.baseY, f.face = p.y - 18, -side
+  end
+end
+
+local function shoot(s, kind, x, y, dir)
+  s.shots[#s.shots + 1] = { kind = kind, x = x, y = y, vx = dir * (kind == "arrow" and 130 or 90), vy = 0, face = dir, hit = {} }
 end
 
 local function updateFoes(s, dt)
   local st, p = G.Stage(s), s.player
-  -- ghouls claw up out of the road along some stretches
-  s.ghoulT = s.ghoulT - dt
-  if s.ghoulT <= 0 then
-    s.ghoulT = 1.4 + rand(s) * 0.8
-    if inStretch(st.ghouls, p.x) and count(s, "ghoul") < 3 then spawnGhoul(s) end
+  for i, sp in ipairs(st.spawns) do
+    s.spawnT[i] = s.spawnT[i] - dt
+    if s.spawnT[i] <= 0 then
+      s.spawnT[i] = sp[4] + rand(s) * 0.8
+      if p.x >= sp[2] and p.x <= sp[3] and count(s, sp[1]) < sp[5] then spawn(s, sp[1]) end
+    end
   end
-  s.batT = s.batT - dt
-  if s.batT <= 0 then
-    s.batT = 2.6 + rand(s) * 1.2
-    if inStretch(st.bats, p.x) and count(s, "bat") < 2 then spawnBat(s) end
-  end
-
+  local onScreen = function(f) return f.x > s.cam - 4 and f.x < s.cam + W + 4 end
   for _, f in ipairs(s.foes) do
     f.t = (f.t or 0) + dt
-    if f.kind == "ghoul" then
+    local k = f.kind
+    if (f.held or 0) > 0 then
+      f.held = f.held - dt                       -- caught in holy fire: held where it stands
+    elseif k == "ghoul" then
       if f.rise > 0 then f.rise = f.rise - dt else f.x = f.x + f.face * 38 * dt end
       if inPit(st, f.x) then f.dead = true end
       if f.x < s.cam - 40 or f.x > s.cam + W + 40 then f.gone = true end
-    elseif f.kind == "bat" then
-      -- swoop down to your height, then sweep across in waves
+    elseif k == "bat" or k == "gargoyle" then
+      -- swoop down to your height, then sweep across in waves (gargoyles slower, heavier)
+      local sp = k == "bat" and 1 or 0.8
       if f.mode == "dive" then
-        f.x = f.x + f.face * 60 * dt
+        f.x = f.x + f.face * 60 * sp * dt
         f.y = f.y + (f.baseY - f.y) * min(1, dt * 2.5)
         if abs(f.y - f.baseY) < 2 then f.mode = "wave"; f.t = 0 end
       else
-        f.x = f.x + f.face * 72 * dt
-        f.y = f.baseY + math.sin(f.t * 4) * 10
+        f.x = f.x + f.face * 72 * sp * dt
+        f.y = f.baseY + math.sin(f.t * 4 * sp) * 10
       end
       if f.x < s.cam - 40 or f.x > s.cam + W + 40 then f.gone = true end
-    elseif f.kind == "lynx" then
+    elseif k == "shade" then
+      f.x = f.x + f.face * 54 * dt
+      f.y = f.baseY + math.sin(f.t * 3) * 22
+      if f.x < s.cam - 40 or f.x > s.cam + W + 40 then f.gone = true end
+    elseif k == "lynx" then
       if f.mode == "sit" then
         f.face = p.x < f.x and -1 or 1
-        if abs(p.x - f.x) < 84 and f.x > s.cam and f.x < s.cam + W then
+        if abs(p.x - f.x) < 84 and onScreen(f) then
           f.mode, f.vx, f.vy = "leap", f.face * 115, -150
         end
       elseif f.mode == "leap" then
@@ -428,18 +536,60 @@ local function updateFoes(s, dt)
         if not standing(st, f.x, f.y) then f.mode, f.vx, f.vy = "leap", f.face * 120, 0 end
         if f.x < s.cam - 40 or f.x > s.cam + W + 40 then f.gone = true end
       end
+    elseif k == "ranger" then
+      -- stands its ground and looses an arrow every couple of seconds
+      f.face = p.x < f.x and -1 or 1
+      f.cool = f.cool - dt
+      if f.loose then f.loose = f.loose - dt; if f.loose <= 0 then f.loose = nil end end
+      if f.cool <= 0 and onScreen(f) then
+        f.cool, f.loose = 2.2, 0.35
+        shoot(s, "arrow", f.x + f.face * 10, f.y - 20, f.face)
+      end
+    elseif k == "acolyte" then
+      -- paces near home, then stops to hurl a fel bolt at you
+      f.face = p.x < f.x and -1 or 1
+      f.cool = f.cool - dt
+      if f.mode == "walk" then
+        local dir = (f.t % 4 < 2) and 1 or -1
+        local nx = f.x + dir * 18 * dt
+        if abs(nx - f.home) < 24 and standing(st, nx, f.y) then f.x = nx end
+        if f.cool <= 0 and onScreen(f) then f.mode, f.castT = "cast", 0.45 end
+      else
+        f.castT = f.castT - dt
+        if f.castT <= 0 then
+          shoot(s, "bolt", f.x + f.face * 8, f.y - 22, f.face)
+          f.mode, f.cool = "walk", 2.5
+        end
+      end
+    elseif k == "crawler" then
+      -- a stone shard dropped by the Great Gargoyle: falls, then creeps at you
+      if not f.landed then
+        local y0 = f.y
+        f.vy = (f.vy or 0) + GRAVITY * dt
+        f.y = f.y + f.vy * dt
+        local land = landing(st, f.x, y0, f.y)
+        if land then f.y, f.landed = land, true end
+        if f.y > H + 10 then f.dead = true end
+      else
+        f.face = p.x < f.x and -1 or 1
+        f.x = f.x + f.face * 42 * dt
+      end
     end
   end
 end
 
----------------------------------------------------------------- the Wailing Banshee
--- Like the great bat of the old castle games: she hangs in the air, then
--- swoops at where you stand, then drifts up to a new spot and does it again.
+---------------------------------------------------------------- bosses
 
-local function updateBoss(s, dt)
-  local b, p, st = s.boss, s.player, G.Stage(s)
-  b.t = b.t + dt
-  b.flash = max(0, (b.flash or 0) - dt)
+local function wakeBoss(s)
+  local st = G.Stage(s)
+  s.boss = { kind = st.boss, x = st.arena + W / 2, y = HUD - 20, t = 0, mode = "wake",
+             hx = st.arena + W / 2, hy = HUD + 50, dir = 1, dropT = 2.0 }
+end
+
+-- The Wailing Banshee: like the great bat of the old castle games, she hangs
+-- in the air, swoops at where you stand, then drifts to a new spot.
+local function updateBanshee(s, b, dt)
+  local p, st = s.player, G.Stage(s)
   if b.mode == "wake" then
     b.y = b.y + (90 - b.y) * min(1, dt * 1.5)
     if b.t > 1.6 then b.mode, b.t = "hover", 0 end
@@ -460,19 +610,82 @@ local function updateBoss(s, dt)
       b.hx = st.arena + 40 + rand(s) * (W - 80)
       b.hy = HUD + 40 + rand(s) * 40
     end
-  elseif b.mode == "dead" then
+  end
+end
+
+-- The Great Gargoyle: like the gorgon of the old castle games, it sweeps back
+-- and forth across the hall in waves, dropping stone shards that creep at you.
+local function updateGargoyle(s, b, dt)
+  local st = G.Stage(s)
+  if b.mode == "wake" then
+    b.y = b.y + (110 - b.y) * min(1, dt * 1.5)
+    if b.t > 1.6 then b.mode, b.t = "fly", 0 end
+  elseif b.mode == "fly" then
+    b.x = b.x + b.dir * 46 * dt
+    if b.x > st.arena + W - 34 then b.dir = -1 elseif b.x < st.arena + 34 then b.dir = 1 end
+    b.y = 110 + math.sin(b.t * 2.4) * 36      -- its waves dip low enough to whip standing
+    b.dropT = b.dropT - dt
+    if b.dropT <= 0 then
+      b.dropT = 1.9
+      if count(s, "crawler") < 4 then
+        local f = placeFoe(s, "crawler", b.x, b.y + 16)
+        f.vy, f.landed = 0, false
+      end
+    end
+  end
+end
+
+local function updateBoss(s, dt)
+  local b = s.boss
+  b.t = b.t + dt
+  b.flash = max(0, (b.flash or 0) - dt)
+  if b.mode == "dead" then
     if b.t > 1.2 and not b.dropped then
       b.dropped = true
+      local st = G.Stage(s)
       s.items[#s.items + 1] = { kind = "orb", x = st.arena + W / 2, y = HUD + 40, vy = 0, t = 0, keep = true }
+    end
+    return
+  end
+  if s.freeze > 0 and b.mode ~= "wake" then return end
+  if b.kind == "banshee" then updateBanshee(s, b, dt) else updateGargoyle(s, b, dt) end
+end
+
+---------------------------------------------------------------- loose blocks
+-- A block hangs on a chain overhead; step near and it shakes, then drops.
+
+local function updateBlocks(s, dt)
+  local p, st = s.player, G.Stage(s)
+  for _, b in ipairs(s.blocks) do
+    b.t = b.t + dt
+    if b.mode == "hang" then
+      if abs(p.x - b.x) < 22 and p.state ~= "dead" then b.mode, b.t = "shake", 0; ns.Sound("select") end
+    elseif b.mode == "shake" then
+      if b.t > 0.4 then b.mode, b.vy = "fall", 0 end
+    elseif b.mode == "fall" then
+      local y0 = b.y
+      b.vy = b.vy + GRAVITY * 1.2 * dt
+      b.y = b.y + b.vy * dt
+      local px, py, pw, ph = playerBox(p)
+      if overlap(px, py, pw, ph, b.x - 6, b.y, 12, 10) then
+        G.Hurt(s, 3, b.x)
+      end
+      local land = landing(st, b.x, y0 + 10, b.y + 10)
+      if land or b.y > H then
+        b.mode = "gone"
+        s.fx[#s.fx + 1] = { x = b.x, y = (land or H) - 6, t = 0 }
+        ns.Sound("out_bomb")
+      end
     end
   end
 end
 
 ---------------------------------------------------------------- items and shots
 
+local SUBS = { dagger = true, axe = true, water = true, hourglass = true }
 local function drop(s, kind, x, y)
   if kind == "crystal" and s.whip >= 3 then kind = "big" end
-  if kind == "dagger" or kind == "axe" then kind = "sub_" .. kind end
+  if SUBS[kind] then kind = "sub_" .. kind end
   s.items[#s.items + 1] = { kind = kind, x = x, y = y, vy = -60, t = 0 }
 end
 
@@ -480,13 +693,14 @@ local function puff(s, x, y)
   s.fx[#s.fx + 1] = { x = x, y = y, t = 0 }
 end
 
+local FOE_SCORE = { ghoul = 100, bat = 200, lynx = 200, shade = 300, gargoyle = 300, acolyte = 300, ranger = 400, crawler = 100 }
 local function killFoe(s, f)
   f.dead = true
-  puff(s, f.x, f.kind == "bat" and f.y or f.y - 12)
-  s.score = s.score + ({ ghoul = 100, bat = 200, lynx = 200 })[f.kind]
+  puff(s, f.x, FLIERS[f.kind] and f.y or f.y - 10)
+  s.score = s.score + (FOE_SCORE[f.kind] or 100)
   ns.Sound("out_bomb")
   -- now and then a fallen foe leaves a shard
-  if rand(s) < 0.25 then drop(s, "shard", f.x, f.kind == "bat" and f.y or f.y - 10) end
+  if f.kind ~= "crawler" and rand(s) < 0.25 then drop(s, "shard", f.x, FLIERS[f.kind] and f.y or f.y - 10) end
 end
 
 local function hitBoss(s, dmg)
@@ -499,9 +713,39 @@ local function hitBoss(s, dmg)
     b.mode, b.t = "dead", 0
     s.score = s.score + 3000
     for k = 0, 5 do puff(s, b.x + (k % 3 - 1) * 12, b.y + (floor(k / 3) - 0.5) * 16) end
+    for _, f in ipairs(s.foes) do if f.kind == "crawler" then f.dead = true end end
     ns.Sound("out_bomb")
   end
 end
+
+local function takeItem(s, k)
+  if k == "shard" then s.shards = min(99, s.shards + 1)
+  elseif k == "big" then s.shards = min(99, s.shards + 5)
+  elseif k == "crystal" then s.whip = min(3, s.whip + 1); s.flashT = 0.6
+  elseif k == "roast" then s.hp = min(MAX_HP, s.hp + 6)
+  elseif k:sub(1, 4) == "sub_" then
+    local new = k:sub(5)
+    if new ~= s.sub then s.multi = 1 end          -- a new weapon loses the shot upgrade
+    s.sub = new
+  elseif k == "multi2" then s.multi = max(s.multi, 2)
+  elseif k == "multi3" then s.multi = 3
+  elseif k == "potion" then s.invisible = INVISIBLE_TIME
+  elseif k == "naaru" then
+    -- the Naaru's light: every foe on screen falls
+    for _, f in ipairs(s.foes) do
+      if not f.dead and f.x > s.cam - 8 and f.x < s.cam + W + 8 then killFoe(s, f) end
+    end
+    s.flashWhite = 0.5
+  elseif k == "bag_r" then s.score = s.score + 100
+  elseif k == "bag_U" then s.score = s.score + 400
+  elseif k == "bag_w" then s.score = s.score + 700
+  elseif k == "orb" then
+    s.hp = MAX_HP
+    s.phase, s.wait, s.clearT = "clear", 0, 0
+  end
+  ns.Sound(k == "orb" and "extra" or "powerup")
+end
+G.TakeItem = takeItem
 
 local function updateItems(s, dt)
   local st, p = G.Stage(s), s.player
@@ -521,30 +765,32 @@ local function updateItems(s, dt)
     if not it.keep and it.t > 7 then it.gone = true end
     if p.state ~= "dead" and overlap(px, py, pw, ph, it.x - 5, it.y - 10, 10, 10) then
       it.gone = true
-      local k = it.kind
-      if k == "shard" then s.shards = min(99, s.shards + 1)
-      elseif k == "big" then s.shards = min(99, s.shards + 5)
-      elseif k == "crystal" then s.whip = min(3, s.whip + 1); s.flashT = 0.6
-      elseif k == "roast" then s.hp = min(MAX_HP, s.hp + 6)
-      elseif k == "sub_dagger" then s.sub = "dagger"
-      elseif k == "sub_axe" then s.sub = "axe"
-      elseif k == "bag_r" then s.score = s.score + 100
-      elseif k == "bag_U" then s.score = s.score + 400
-      elseif k == "bag_w" then s.score = s.score + 700
-      elseif k == "orb" then
-        s.hp = MAX_HP
-        s.phase, s.wait = "clear", 0
-        s.clearT = 0
-      end
-      ns.Sound(k == "orb" and "extra" or "powerup")
+      takeItem(s, it.kind)
     end
   end
   for _, sh in ipairs(s.shots) do
-    sh.x = sh.x + sh.vx * dt
-    if sh.kind == "axe" then
-      sh.vy = sh.vy + 620 * dt
-      sh.y = sh.y + sh.vy * dt
+    if sh.kind == "flame" then
       sh.t = sh.t + dt
+      if sh.t > 1.6 then sh.gone = true end
+    else
+      local frozen = not sh.mine and s.freeze > 0
+      if not frozen then
+        local y0 = sh.y
+        sh.x = sh.x + sh.vx * dt
+        if sh.kind == "axe" or sh.kind == "water" then
+          sh.vy = sh.vy + (sh.kind == "axe" and 620 or 520) * dt
+          sh.y = sh.y + sh.vy * dt
+          sh.t = sh.t + dt
+        end
+        if sh.kind == "water" and sh.vy > 0 then
+          local land = landing(st, sh.x, y0, sh.y)
+          if land then
+            -- the flask breaks: holy fire spreads on the floor
+            sh.kind, sh.y, sh.t, sh.vx, sh.vy, sh.hit = "flame", land, 0, 0, 0, {}
+            ns.Sound("out_bomb")
+          end
+        end
+      end
     end
     if sh.x < s.cam - 20 or sh.x > s.cam + W + 20 or sh.y > H + 10 then sh.gone = true end
   end
@@ -552,20 +798,27 @@ end
 
 ---------------------------------------------------------------- hits
 
+local function shotBox(sh)
+  if sh.kind == "axe" then return sh.x - 6, sh.y - 6, 12, 12 end
+  if sh.kind == "flame" then return sh.x - 8, sh.y - 12, 16, 12 end
+  if sh.kind == "water" then return sh.x - 3, sh.y - 4, 7, 8 end
+  return sh.x - 5, sh.y - 3, 10, 6
+end
+local SHOT_DMG = { dagger = 1, axe = 2, flame = 1, water = 1 }
+
 local function collide(s)
   local p = s.player
   local wx, wy, ww, wh = G.WhipBox(s)
   local a = p.attack
-  local function struck(f, x, y, w, h)
-    return overlap(x, y, w, h, foeBox(f))
-  end
+  local function struck(f, x, y, w, h) return overlap(x, y, w, h, foeBox(f)) end
+  local LH = LOOKS[G.Stage(s).look].lampH
   -- the whip: lamps, foes, the boss
   if wx then
     for _, l in ipairs(s.lamps) do
-      if l.lit and overlap(wx, wy, ww, wh, l.x - 4, l.y - 24, 9, 12) then
+      if l.lit and overlap(wx, wy, ww, wh, l.x - 5, l.y - LH, 10, 12) then
         l.lit = false
-        puff(s, l.x, l.y - 18)
-        drop(s, l.drop, l.x, l.y - 18)
+        puff(s, l.x, l.y - LH + 6)
+        drop(s, l.drop, l.x, l.y - LH + 6)
         ns.Sound("select")
       end
     end
@@ -581,37 +834,48 @@ local function collide(s)
       hitBoss(s, WHIP_DMG[s.whip])
     end
   end
-  -- thrown weapons: daggers stop at the first foe, axes cut through
+  -- your thrown weapons: daggers stop at the first foe, axes cut through,
+  -- holy fire burns whatever stands in it, again and again
   for _, sh in ipairs(s.shots) do
-    if not sh.gone then
-      local sx, sy, sw, shh = sh.x - 5, sh.y - 3, 10, 6
-      if sh.kind == "axe" then sx, sy, sw, shh = sh.x - 6, sh.y - 6, 12, 12 end
+    if sh.mine and not sh.gone then
+      local sx, sy, sw, shh = shotBox(sh)
+      local again = sh.kind == "flame" and 0.3 or nil
       for _, f in ipairs(s.foes) do
-        if not f.dead and not sh.hit[f] and struck(f, sx, sy, sw, shh) then
-          sh.hit[f] = true
-          f.hp = f.hp - (sh.kind == "axe" and 2 or 1)
+        local last = sh.hit[f]
+        local ready = not last or (again and sh.t - last >= again)
+        if sh.kind == "flame" and not f.dead and struck(f, sx, sy, sw, shh) then f.held = 0.12 end
+        if not f.dead and ready and struck(f, sx, sy, sw, shh) then
+          sh.hit[f] = sh.t or 0
+          f.hp = f.hp - SHOT_DMG[sh.kind]
           if f.hp <= 0 then killFoe(s, f) end
           if sh.kind == "dagger" then sh.gone = true end
         end
       end
-      if s.boss and not sh.hit.boss and struck(s.boss, sx, sy, sw, shh) then
-        sh.hit.boss = true
-        hitBoss(s, sh.kind == "axe" and 2 or 1)
+      local last = sh.hit.boss
+      if s.boss and (not last or (again and sh.t - last >= again)) and struck(s.boss, sx, sy, sw, shh) then
+        sh.hit.boss = sh.t or 0
+        hitBoss(s, SHOT_DMG[sh.kind])
         if sh.kind == "dagger" then sh.gone = true end
       end
     end
   end
-  -- foes touching you
+  -- foes, their arrows and bolts touching you
   if p.state == "dead" then return end
   local px, py, pw, ph = playerBox(p)
   for _, f in ipairs(s.foes) do
     if not f.dead and (f.kind ~= "ghoul" or f.rise <= 0) and overlap(px, py, pw, ph, foeBox(f)) then
-      hurt(s, f.kind == "lynx" and 3 or 2, f.x)
+      G.Hurt(s, f.kind == "lynx" and 3 or 2, f.x)
       if f.kind == "bat" then f.dead = true; puff(s, f.x, f.y) end   -- a bat spends itself on you
     end
   end
+  for _, sh in ipairs(s.shots) do
+    if not sh.mine and not sh.gone and overlap(px, py, pw, ph, shotBox(sh)) then
+      G.Hurt(s, 2, sh.x - sh.vx)
+      sh.gone = true
+    end
+  end
   local b = s.boss
-  if b and b.mode ~= "dead" and b.mode ~= "wake" and overlap(px, py, pw, ph, foeBox(b)) then hurt(s, 3, b.x) end
+  if b and b.mode ~= "dead" and b.mode ~= "wake" and overlap(px, py, pw, ph, foeBox(b)) then G.Hurt(s, 3, b.x) end
 end
 
 local function sweep(list)
@@ -626,6 +890,7 @@ function G.Update(s, input, dt)
   for _, e in ipairs(s.fx) do e.t = e.t + dt; if e.t > 0.4 then e.gone = true end end
   sweep(s.fx)
   if s.flashT then s.flashT = s.flashT - dt; if s.flashT <= 0 then s.flashT = nil end end
+  if s.flashWhite then s.flashWhite = s.flashWhite - dt; if s.flashWhite <= 0 then s.flashWhite = nil end end
 
   if s.phase == "ready" then
     s.wait = s.wait - dt
@@ -649,24 +914,29 @@ function G.Update(s, input, dt)
       local n = min(s.time, 4)
       s.time = s.time - n
       s.score = s.score + floor(n) * 10
-    elseif s.shards > 0 and floor(s.clearT * 20) % 2 == 0 then
+    elseif s.shards > 0 and not STAGES[s.stage + 1] and floor(s.clearT * 20) % 2 == 0 then
+      -- after the last stage the shards count too
       s.shards = s.shards - 1
       s.score = s.score + 100
-    elseif s.time < 1 and s.shards == 0 then
+    else
       s.wait = s.wait + dt
-      if s.wait > 3.5 then return "over" end
+      if s.wait > 3.0 then
+        if STAGES[s.stage + 1] then nextStage(s) else return "over" end
+      end
     end
     return
   end
 
   s.time = s.time - dt
   if s.time <= 0 then s.time = 0; die(s); return end
+  s.freeze = max(0, s.freeze - dt)
+  s.invisible = max(0, s.invisible - dt)
 
   updatePlayer(s, input, dt)
   if s.phase == "dying" then return end
   s.reached = max(s.reached, p.x)
 
-  -- the camera follows, then holds still in the boss's courtyard
+  -- the camera follows, then holds still in the boss's room
   if s.gate then
     s.cam = st.arena
   else
@@ -674,16 +944,16 @@ function G.Update(s, input, dt)
     if s.cam >= st.arena - 0.5 or s.forceArena then
       s.cam = st.arena
       s.gate = true
-      s.boss = { kind = "banshee", x = st.arena + W / 2, y = HUD - 20, t = 0, mode = "wake",
-                 hx = st.arena + W / 2, hy = HUD + 50 }
       for _, f in ipairs(s.foes) do f.gone = true end
+      wakeBoss(s)
       ns.Sound("start")
     end
   end
   if s.gate then p.x = max(st.arena + 18, p.x) end
 
-  updateFoes(s, dt)
+  if s.freeze <= 0 then updateFoes(s, dt) end
   if s.boss then updateBoss(s, dt) end
+  updateBlocks(s, dt)
   updateItems(s, dt)
   collide(s)
   if s.hp <= 0 then die(s) end
@@ -724,58 +994,80 @@ local function drawAt(screen, name, x, y, face, layer, r, g, b, a)
   return screen:Sprite(name, left, y - sp[4], layer, r, g, b, a)
 end
 
+
 local function drawStage(s, screen)
   local st, cam = G.Stage(s), s.cam
-  -- far sky and city, slowly; the dead forest a little faster; then the courtyard wall
-  local o = floor(cam * 0.2) % 256
-  for x = -o, W, 256 do screen:Sprite("dm_sky", x, HUD, "BACKGROUND") end
-  o = floor(cam * 0.5) % 128
-  for x = -o, W, 128 do screen:Sprite("dm_forest", x, 120, "BACKGROUND") end
-  o = floor(cam) % 80
-  for x = -o, W, 80 do screen:Sprite("dm_wall", x, GROUND - 44, "BORDER") end
-  for _, bx in ipairs(st.banners) do
-    local x = bx - cam
-    if x > -16 and x < W then screen:Sprite("dm_banner", x, GROUND - 37, "BORDER") end
+  local L = LOOKS[st.look]
+  if L.sky then
+    -- far sky and city, slowly; the dead forest a little faster
+    local o = floor(cam * 0.2) % 256
+    for x = -o, W, 256 do screen:Sprite("dm_sky", x, HUD, "BACKGROUND") end
+    o = floor(cam * 0.5) % 128
+    for x = -o, W, 128 do screen:Sprite("dm_forest", x, 120, "BACKGROUND") end
   end
-  -- the road, with its pits
-  o = floor(cam) % 64
-  for x = -o, W, 64 do screen:Sprite("dm_ground", x, GROUND, "BORDER") end
+  local o = floor(cam) % L.wallW
+  for x = -o, W, L.wallW do screen:Sprite(L.wall, x, L.wallY, "BACKGROUND") end
+  for _, bx in ipairs(st.banners or {}) do
+    local x = bx - cam
+    if x > -16 and x < W then screen:Sprite(L.banner, x, L.bannerY, "BORDER") end
+  end
+  for _, wx in ipairs(st.webs or {}) do
+    local x = wx - cam
+    if x > -18 and x < W then screen:Sprite("dm_cobweb", x, HUD, "BORDER") end
+  end
+  -- the floor, with its pits
+  o = floor(cam) % L.groundW
+  for x = -o, W, L.groundW do screen:Sprite(L.ground, x, GROUND, "BORDER") end
   for _, pt in ipairs(st.pits) do
     local x0, x1 = pt[1] - cam, pt[2] - cam
     if x1 > 0 and x0 < W then
       screen:Rect(x0, GROUND - 1, x1 - x0, H - GROUND + 1, 0, 0, 0, 1, "BORDER")
-      screen:Sprite("dm_pitedge", x0 - 6, GROUND, "BORDER")
-      screen:SpriteFlip("dm_pitedge", x1, GROUND, "BORDER")
+      screen:Sprite(L.pitedge, x0 - 6, GROUND, "BORDER")
+      screen:SpriteFlip(L.pitedge, x1, GROUND, "BORDER")
     end
   end
-  for _, tx in ipairs(st.trees) do
+  for _, tx in ipairs(st.trees or {}) do
     local x = tx - cam
     if x > -30 and x < W + 30 then screen:Sprite("dm_tree", x - 15, GROUND - 86, "BORDER") end
   end
-  -- ledges and stairs
+  -- ledges and galleries
   for _, l in ipairs(st.ledges) do
     for x = l[1], l[2] - 1, 32 do
       local sx = x - cam
-      if sx > -32 and sx < W then screen:Sprite("dm_ledge", sx, l[3], "BORDER") end
+      local wdt = min(32, l[2] - x)
+      if sx > -32 and sx < W then
+        local t = screen:Sprite(L.ledge, sx, l[3] + L.ledgeDy, "BORDER")
+        if t and wdt < 32 then
+          -- the last piece of a ledge that isn't a whole tile long
+          local sp = ns.ATLAS[L.ledge]
+          t:SetTexCoord(sp[1] / ns.ATLAS_W, (sp[1] + wdt) / ns.ATLAS_W, sp[2] / ns.ATLAS_H, (sp[2] + sp[4]) / ns.ATLAS_H)
+          t:SetSize(wdt, sp[4])
+        end
+      end
+    end
+    if st.look == "spire" then
+      screen:SpriteFlip("dm_gallery_end", l[1] - 6 - cam, l[3] + L.ledgeDy, "BORDER")
+      screen:Sprite("dm_gallery_end", l[2] - cam, l[3] + L.ledgeDy, "BORDER")
     end
   end
   for _, sr in ipairs(st.stairs) do
-    local bx, by, tx, ty = sr[1], sr[2], sr[3], sr[4]
+    local bx, by, tx = sr[1], sr[2], sr[3]
     local dirx = tx > bx and 1 or -1
     local n = floor(abs(tx - bx) / 8)
     for i = 0, n - 1 do
       local x = (dirx > 0 and bx + i * 8 or bx - (i + 1) * 8) - cam
       local y = by - (i + 1) * 8
       if x > -8 and x < W then
-        screen:Sprite("dm_step", x, y, "BORDER")
-        for yy = y + 8, by - 8, 8 do screen:Sprite("dm_stepfill", x, yy, "BORDER") end
+        screen:Sprite(L.step, x, y, "BORDER")
+        for yy = y + 8, by - 8, 8 do screen:Sprite(L.stepfill, x, yy, "BORDER") end
       end
     end
   end
-  -- the gate behind you in the boss's courtyard
+  -- the gate behind you in the boss's room
   if s.gate then screen:Sprite("dm_gate", st.arena - cam, GROUND - 48, "BORDER") end
 end
 
+local SUB_ICON = { dagger = "dm_dagger", axe = "dm_axe0", water = "dm_sunwell", hourglass = "dm_hourglass" }
 local function drawHud(s, screen)
   screen:Rect(0, 0, W, HUD, 0, 0, 0, 1)
   screen:Text("SCORE-" .. ns.Pad(s.score, 6), 4, 3, 1, 1, 1)
@@ -788,11 +1080,11 @@ local function drawHud(s, screen)
     if s.hp > i then screen:Rect(x, 14, 4, 7, 0.78, 0.19, 0) else screen:Rect(x, 14, 4, 7, 0.3, 0.3, 0.3) end
     if s.bossHp > i then screen:Rect(x, 25, 4, 7, 1, 0.6, 0.2) else screen:Rect(x, 25, 4, 7, 0.3, 0.3, 0.3) end
   end
-  -- the sub-weapon frame
+  -- the thrown weapon's frame, and the shot upgrade beside it
   screen:Rect(130, 12, 30, 22, 0.78, 0.19, 0)
   screen:Rect(132, 14, 26, 18, 0, 0, 0)
-  if s.sub == "dagger" then screen:SpriteC("dm_dagger", 145, 23, "OVERLAY2")
-  elseif s.sub == "axe" then screen:SpriteC("dm_axe0", 145, 23, "OVERLAY2") end
+  if s.sub then screen:SpriteC(SUB_ICON[s.sub], 145, 23, "OVERLAY2") end
+  if s.multi and s.multi > 1 then screen:SpriteC("dm_multi" .. s.multi, 236, 17, "OVERLAY2") end
   screen:SpriteC("dm_shard", 172, 17, "OVERLAY2")
   screen:Text("-" .. ns.Pad(s.shards, 2), 178, 14, 0.97, 0.47, 0.97)
   screen:Text("P-" .. ns.Pad(max(0, s.lives), 2), 172, 25, 1, 1, 1)
@@ -800,15 +1092,54 @@ local function drawHud(s, screen)
   screen:Text(wl[s.whip], 252, 25, 0.35, 0.85, 0.33, "right")
 end
 
+local ITEM_SPRITE = {
+  shard = "dm_shard", big = "dm_shard_big", crystal = "dm_crystal", roast = "dm_roast",
+  sub_dagger = "dm_dagger", sub_axe = "dm_axe0", sub_water = "dm_sunwell", sub_hourglass = "dm_hourglass",
+  multi2 = "dm_multi2", multi3 = "dm_multi3", potion = "dm_potion", naaru = "dm_naaru",
+  bag_r = "dm_bag_r", bag_U = "dm_bag_U", bag_w = "dm_bag_w",
+}
+G.ITEM_SPRITE = ITEM_SPRITE
+
+local function foeSprite(s, f)
+  local k = f.kind
+  if k == "ghoul" then return (floor(f.t * 4) % 2 == 0) and "dm_ghoul0" or "dm_ghoul1" end
+  if k == "bat" then return (floor(f.t * 8) % 2 == 0) and "dm_bat0" or "dm_bat1" end
+  if k == "gargoyle" then return (floor(f.t * 4) % 2 == 0) and "dm_gargoyle0" or "dm_gargoyle1" end
+  if k == "lynx" then return f.mode == "sit" and "dm_lynx_sit" or "dm_lynx_leap" end
+  if k == "shade" then return "dm_shade" end
+  if k == "ranger" then return f.loose and "dm_ranger1" or "dm_ranger0" end
+  if k == "acolyte" then return f.mode == "cast" and "dm_acolyte1" or "dm_acolyte0" end
+  if k == "crawler" then return (floor(f.t * 6) % 2 == 0) and "dm_crawler0" or "dm_crawler1" end
+end
+G.FoeSprite = foeSprite
+
+-- how far below a flier's middle its sprite's bottom edge sits
+local FLIER_DROP = { bat = 5, gargoyle = 11, shade = 13 }
+
 function G.Draw(s, screen)
   local cam, p = s.cam, s.player
+  local st = G.Stage(s)
+  local L = LOOKS[st.look]
   drawStage(s, screen)
+  -- loose blocks on their chains
+  for _, b in ipairs(s.blocks) do
+    if b.mode ~= "gone" then
+      local x = b.x - cam
+      if x > -12 and x < W + 12 then
+        local shake = b.mode == "shake" and ((floor(s.t * 30) % 2) * 2 - 1) or 0
+        if b.mode ~= "fall" then
+          for y = HUD, b.y - 8, 8 do screen:Sprite("dm_chain", x - 1, y, "ARTWORK") end
+        end
+        screen:Sprite(b.mode == "hang" and "dm_block" or "dm_block_cracked", x - 6 + shake, b.y, "ARTWORK")
+      end
+    end
+  end
   -- lamps
   for _, l in ipairs(s.lamps) do
     if l.lit then
       local x = l.x - cam
       if x > -10 and x < W + 10 then
-        screen:Sprite((floor(s.t * 6 + l.x) % 2 == 0) and "dm_lamp0" or "dm_lamp1", x - 4, l.y - 25, "ARTWORK")
+        screen:Sprite((floor(s.t * 6 + l.x) % 2 == 0) and (L.lamp .. "0") or (L.lamp .. "1"), x - 4, l.y - L.lampH, "ARTWORK")
       end
     end
   end
@@ -816,63 +1147,71 @@ function G.Draw(s, screen)
   for _, it in ipairs(s.items) do
     local blink = not it.keep and it.t > 5 and floor(it.t * 10) % 2 == 0
     if not blink then
-      local name = ({ shard = "dm_shard", big = "dm_shard_big", crystal = "dm_crystal", roast = "dm_roast",
-                      sub_dagger = "dm_dagger", sub_axe = "dm_axe0", bag_r = "dm_bag_r", bag_U = "dm_bag_U",
-                      bag_w = "dm_bag_w", orb = "dm_puff0" })[it.kind]
       if it.kind == "orb" then
         screen:SpriteC("dm_puff" .. (floor(it.t * 8) % 2), it.x - cam, it.y - 8, "ARTWORK")
         screen:SpriteC("dm_crystal", it.x - cam, it.y - 8, "ARTWORK", 1, 1, 0.6)
       else
-        drawAt(screen, name, it.x - cam, it.y, 1, "ARTWORK")
+        drawAt(screen, ITEM_SPRITE[it.kind], it.x - cam, it.y, 1, "ARTWORK")
       end
     end
   end
-  -- foes
+  -- foes (grey and still while the hourglass runs)
+  local fr, fg, fb
+  if s.freeze > 0 then fr, fg, fb = 0.55, 0.6, 0.8 end
   for _, f in ipairs(s.foes) do
     local x = f.x - cam
-    if f.kind == "ghoul" then
-      local nm = (floor(f.t * 4) % 2 == 0) and "dm_ghoul0" or "dm_ghoul1"
-      if f.rise > 0 then
-        -- clawing up out of the road: only the top shows
-        local sp = ns.ATLAS[nm]
-        local shown = floor(sp[4] * (1 - f.rise / 0.4))
-        local t = drawAt(screen, nm, x, f.y + (sp[4] - shown), f.face, "ARTWORK")
-        if t then
-          local aw, ah = ns.ATLAS_W, ns.ATLAS_H
-          local u0, u1 = sp[1] / aw, (sp[1] + sp[3]) / aw
-          if f.face < 0 then u0, u1 = u1, u0 end
-          t:SetTexCoord(u0, u1, sp[2] / ah, (sp[2] + shown) / ah)
-          t:SetSize(sp[3], math.max(1, shown))
-        end
-      else
-        drawAt(screen, nm, x, f.y, f.face, "ARTWORK")
+    local nm = foeSprite(s, f)
+    if f.kind == "ghoul" and f.rise > 0 then
+      -- clawing up out of the floor: only the top shows
+      local sp = ns.ATLAS[nm]
+      local shown = floor(sp[4] * (1 - f.rise / 0.4))
+      local t = drawAt(screen, nm, x, f.y + (sp[4] - shown), f.face, "ARTWORK")
+      if t then
+        local aw, ah = ns.ATLAS_W, ns.ATLAS_H
+        local u0, u1 = sp[1] / aw, (sp[1] + sp[3]) / aw
+        if f.face < 0 then u0, u1 = u1, u0 end
+        t:SetTexCoord(u0, u1, sp[2] / ah, (sp[2] + shown) / ah)
+        t:SetSize(sp[3], math.max(1, shown))
       end
-    elseif f.kind == "bat" then
-      drawAt(screen, (floor(f.t * 8) % 2 == 0) and "dm_bat0" or "dm_bat1", x, f.y + 5, f.face, "ARTWORK")
-    elseif f.kind == "lynx" then
-      drawAt(screen, f.mode == "sit" and "dm_lynx_sit" or "dm_lynx_leap", x, f.y, f.face, "ARTWORK")
+    elseif FLIERS[f.kind] then
+      drawAt(screen, nm, x, f.y + FLIER_DROP[f.kind], f.face, "ARTWORK", fr, fg, fb)
+    else
+      drawAt(screen, nm, x, f.y, f.face, "ARTWORK", fr, fg, fb)
     end
   end
   if s.boss then
     local b = s.boss
     if b.mode ~= "dead" or floor(b.t * 12) % 2 == 0 and b.t < 1.2 then
       local flash = (b.flash or 0) > 0 and floor(b.t * 20) % 2 == 0
-      drawAt(screen, (floor(b.t * 3) % 2 == 0) and "dm_banshee0" or "dm_banshee1", b.x - cam, b.y + 17, 1, "ARTWORK",
-             flash and 1 or nil, flash and 0.4 or nil, flash and 0.4 or nil)
+      local r, g, bl = fr, fg, fb
+      if flash then r, g, bl = 1, 0.4, 0.4 end
+      if b.kind == "banshee" then
+        drawAt(screen, (floor(b.t * 3) % 2 == 0) and "dm_banshee0" or "dm_banshee1", b.x - cam, b.y + 17, 1, "ARTWORK", r, g, bl)
+      else
+        local nm = (floor(b.t * 2.6) % 2 == 0) and "dm_greatgargoyle0" or "dm_greatgargoyle1"
+        drawAt(screen, nm, b.x - cam, b.y + 21, b.dir or 1, "ARTWORK", r, g, bl)
+      end
     end
   end
   -- shots
   for _, sh in ipairs(s.shots) do
-    if sh.kind == "dagger" then drawAt(screen, "dm_dagger", sh.x - cam, sh.y + 2, sh.face, "ARTWORK")
-    else screen:SpriteC("dm_axe" .. (floor(sh.t * 12) % 4), sh.x - cam, sh.y, "ARTWORK") end
+    local x = sh.x - cam
+    if sh.kind == "dagger" then drawAt(screen, "dm_dagger", x, sh.y + 2, sh.face, "ARTWORK")
+    elseif sh.kind == "axe" then screen:SpriteC("dm_axe" .. (floor(sh.t * 12) % 4), x, sh.y, "ARTWORK")
+    elseif sh.kind == "water" then screen:SpriteC("dm_sunwell", x, sh.y, "ARTWORK")
+    elseif sh.kind == "flame" then drawAt(screen, (floor(sh.t * 10) % 2 == 0) and "dm_flame0" or "dm_flame1", x, sh.y, 1, "ARTWORK")
+    elseif sh.kind == "arrow" then drawAt(screen, "dm_arrow", x, sh.y + 2, sh.face, "ARTWORK")
+    elseif sh.kind == "bolt" then screen:SpriteC("dm_bolt", x, sh.y, "ARTWORK") end
   end
-  -- the hunter, blinking while untouchable
-  if not (p.safe > 0 and p.state ~= "hurt" and floor(s.t * 15) % 2 == 0) or p.state == "dead" then
+  -- the hunter: blinking while untouchable, see-through while invisible
+  local blinking = p.safe > 0 and p.state ~= "hurt" and floor(s.t * 15) % 2 == 0
+  if not blinking or p.state == "dead" then
     local x = p.x - cam
     local name = heroSprite(s)
-    local fr, fg, fb
-    if s.flashT and floor(s.t * 20) % 2 == 0 then fr, fg, fb = 0.6, 1, 0.5 end
-    drawAt(screen, name, x, p.y, p.face, "ARTWORK", fr, fg, fb)
+    local hr, hg, hb, ha
+    if s.flashT and floor(s.t * 20) % 2 == 0 then hr, hg, hb = 0.6, 1, 0.5 end
+    if s.invisible > 0 then hr, hg, hb, ha = 0.7, 0.8, 1, 0.4 end
+    drawAt(screen, name, x, p.y, p.face, "ARTWORK", hr, hg, hb, ha)
     local a = p.attack
     if a and p.state ~= "dead" then
       local k = a.t < WIND1 and 0 or (a.t < WIND2 and 1 or 2)
@@ -884,14 +1223,12 @@ function G.Draw(s, screen)
         if p.face > 0 then screen:Sprite("dm_whip_back", hx - sp[3], hy + 2, "ARTWORK")
         else screen:SpriteFlip("dm_whip_back", hx, hy + 2, "ARTWORK") end
       elseif k == 1 then
-        local hx = x + p.face * 4
-        screen:Sprite("dm_whip_up", hx - 3, hy - 9, "ARTWORK")
+        screen:Sprite("dm_whip_up", x + p.face * 4 - 3, hy - 9, "ARTWORK")
       elseif a.t < CRACK then
         local nm = "dm_whip" .. s.whip
         local sp = ns.ATLAS[nm]
-        local hy2 = hy + 7
-        if p.face > 0 then screen:Sprite(nm, x + 9, hy2, "ARTWORK")
-        else screen:SpriteFlip(nm, x - 9 - sp[3], hy2, "ARTWORK") end
+        if p.face > 0 then screen:Sprite(nm, x + 9, hy + 7, "ARTWORK")
+        else screen:SpriteFlip(nm, x - 9 - sp[3], hy + 7, "ARTWORK") end
       end
     end
   end
@@ -899,8 +1236,8 @@ function G.Draw(s, screen)
   for _, e in ipairs(s.fx) do
     screen:SpriteC("dm_puff" .. min(3, floor(e.t / 0.1)), e.x - cam, e.y, "ARTWORK")
   end
+  if s.flashWhite then screen:Rect(0, HUD, W, H - HUD, 1, 1, 1, min(0.8, s.flashWhite * 1.6), "OVERLAY") end
   drawHud(s, screen)
-  local st = G.Stage(s)
   if s.phase == "ready" then
     screen:Rect(W / 2 - 90, 92, 180, 34, 0, 0, 0, 0.85)
     screen:Text("STAGE " .. ns.Pad(s.stage, 2), W / 2, 98, 0.97, 0.85, 0.47, "center")
@@ -908,7 +1245,11 @@ function G.Draw(s, screen)
   elseif s.phase == "clear" then
     screen:Rect(W / 2 - 100, 86, 200, 46, 0, 0, 0, 0.85)
     screen:Text("STAGE CLEAR", W / 2, 92, 0.97, 0.85, 0.47, "center", 2)
-    screen:Text("MORE STAGES COMING SOON", W / 2, 116, 0.6, 0.9, 1, "center")
+    if not STAGES[s.stage + 1] then
+      screen:Text("MORE STAGES COMING SOON", W / 2, 116, 0.6, 0.9, 1, "center")
+    else
+      screen:Text("ON TO " .. STAGES[s.stage + 1].name, W / 2, 116, 0.6, 0.9, 1, "center")
+    end
   end
 end
 

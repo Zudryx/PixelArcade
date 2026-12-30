@@ -129,6 +129,40 @@ elseif which == "dm" then
     p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3
   elseif scene == "ready" then
     s.phase = "ready"
+  elseif scene == "spire" or scene == "gallery" or scene == "gboss" or scene == "fire" then
+    G.NextStage(s); s.phase = "play"; p = s.player
+    s.foes = {}
+    for i in ipairs(s.spawnT) do s.spawnT[i] = 99 end
+    if scene == "spire" then
+      p.x = 150; s.cam = 60
+      s.foes[1] = { kind = "acolyte", x = 260, y = 176, hp = 2, face = -1, t = 0, mode = "cast", castT = 0.2, home = 260, cool = 1 }
+      s.foes[2] = { kind = "shade", x = 210, y = 120, baseY = 120, hp = 1, face = -1, t = 0.4 }
+      s.shots[1] = { kind = "bolt", x = 230, y = 154, vx = -90, vy = 0, face = -1, hit = {} }
+      p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 2; s.sub = "water"; s.multi = 2; s.shards = 14
+    elseif scene == "gallery" then
+      p.x, p.y = 640, 128; s.cam = 560; p.face = 1
+      s.foes[1] = { kind = "ranger", x = 720, y = 128, hp = 2, face = -1, t = 0, cool = 1, loose = 0.2 }
+      s.shots[1] = { kind = "arrow", x = 690, y = 108, vx = -130, vy = 0, face = -1, hit = {} }
+      s.blocks[1].mode = "shake"
+      s.sub = "hourglass"; s.shards = 9
+    elseif scene == "gboss" then
+      p.x = 2110; s.cam = 2048; s.gate = true
+      s.boss = { kind = "greatgargoyle", x = 2200, y = 100, t = 0.2, mode = "fly", dir = -1, dropT = 1 }
+      s.bossHp = 11
+      s.foes[1] = { kind = "crawler", x = 2160, y = 176, hp = 1, face = -1, t = 0, landed = true }
+      s.foes[2] = { kind = "crawler", x = 2240, y = 150, vy = 40, hp = 1, face = -1, t = 0, landed = false }
+      p.state, p.vx, p.vy, p.jumped, p.y = "air", 0, -40, true, 156
+      p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3; s.sub = "axe"
+      s.shots[1] = { kind = "axe", mine = true, x = 2150, y = 110, vx = 95, vy = -50, face = 1, t = 0.2, hit = {} }
+    elseif scene == "fire" then
+      p.x = 1060; s.cam = 980
+      s.foes[1] = { kind = "gargoyle", x = 1150, y = 120, baseY = 120, hp = 2, face = -1, t = 0.1, mode = "wave" }
+      s.foes[2] = { kind = "ghoul", x = 1110, y = 176, hp = 2, face = -1, t = 0, rise = 0, held = 0.1 }
+      s.shots[1] = { kind = "flame", mine = true, x = 1110, y = 176, vx = 0, vy = 0, face = 1, t = 0.2, hit = {} }
+      s.items[1] = { kind = "naaru", x = 1200, y = 176, t = 0, landed = true }
+      s.items[2] = { kind = "potion", x = 1020, y = 176, t = 0, landed = true }
+      s.sub = "water"; s.multi = 3; s.invisible = 2
+    end
   end
   screen:Begin(); def.Draw(s, screen); screen:End()
 else

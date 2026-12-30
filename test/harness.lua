@@ -713,6 +713,7 @@ do -- five places, five bosses, then round again
     O.Update(b, idle, ns.STEP)
     check(b.chief and b.chief.attack == T.LEVELS[st].boss.attack, "boss " .. st .. " walks in")
     local most, seen = 0, {}
+    local scr = ns.NewScreen(UIParent)
     for _ = 1, 60 * 9 do
       O.Update(b, idle, ns.STEP)
       b.player.safe = 999
@@ -722,7 +723,7 @@ do -- five places, five bosses, then round again
         if e.big then seen.big = true end
         if e.back then seen.back = true end
       end
-      local scr = ns.NewScreen(UIParent); scr:Begin(); O.Draw(b, scr); scr:End()
+      scr:Begin(); O.Draw(b, scr); scr:End()
     end
     check(most > 0, T.LEVELS[st].boss.name .. " shoots")
     kinds[st] = { most = most, seen = seen }
@@ -1301,13 +1302,16 @@ do
     for _ = 1, n do r = def.Update(s, pad(held or {}, pressed or {}), STEP); if r then return r end end
   end
   local function tap(s, held, pressed) return def.Update(s, pad(held or {}, pressed), STEP) end
+  local function calm(s)
+    s.foes = {}
+    for i in ipairs(s.spawnT) do s.spawnT[i] = 99 end
+  end
   local function fresh()
     local s = def.New(7)
     steps(s, 100)
-    s.foes, s.ghoulT, s.batT = {}, 99, 99
+    calm(s)
     return s
   end
-  local function calm(s) s.foes = {}; s.ghoulT, s.batT = 99, 99; for _, l in ipairs(s.lynxes) do l.dead = true end end
 
   local s = def.New(7)
   check(s.phase == "ready" and s.hp == 16 and s.shards == 5 and s.whip == 1 and s.lives == 3 and s.time == 300,
@@ -1461,8 +1465,191 @@ do
   steps(s, 2)
   check(s.phase == "clear", "taking it clears the stage")
   local before = s.score
-  local r = steps(s, 60 * 20)
-  check(s.score > before and s.time < 1 and r == "over", "the time left and the shards count into the score, then the game ends")
+  s.whip, s.sub, s.shards = 3, "axe", 9
+  local n = 0
+  while s.stage == 1 and n < 60 * 20 do tap(s); n = n + 1 end
+  check(s.score > before, "the time left counts into the score")
+  check(s.stage == 2 and s.phase == "ready" and s.time == 300, "then stage 2 begins, with a fresh clock")
+  check(s.whip == 3 and s.sub == "axe" and s.shards == 9, "keeping the whip, the thrown weapon and the shards")
+  check(s.player.x == G.STAGES[2].checkpoints[1], "at the start of the spire")
+  -- stage 2: Windrunner Spire
+  local function stage2()
+    local s = def.New(9)
+    G.NextStage(s)
+    steps(s, 100)
+    calm(s)
+    return s
+  end
+  s = stage2(); p = s.player
+  local st2 = G.STAGES[2]
+  check(st2.look == "spire" and st2.boss == "greatgargoyle", "stage 2 is the spire, with the Great Gargoyle at the top")
+  -- the gallery: a gap to jump
+  check(G.Landing(st2, 778, 120, 130) == nil and G.Landing(st2, 770, 176, 180) == 176, "the gallery is broken over the hall")
+  p.x, p.y, s.cam = 758, 128, 650
+  tap(s, { right = true }, { jump = true })
+  for _ = 1, 60 do tap(s, { right = true }); calm(s); if p.state == "ground" then break end end
+  check(p.state == "ground" and p.y == 128 and p.x > 792, "a running jump clears the gap in the gallery")
+  -- a ranger looses arrows
+  s = stage2(); p = s.player
+  p.x, s.cam = 120, 40
+  local r1 = { kind = "ranger", x = 220, y = 176, hp = 2, face = -1, t = 0, cool = 0.1 }
+  s.foes[1] = r1
+  steps(s, 12)
+  local arrowShot
+  for _, sh in ipairs(s.shots) do if sh.kind == "arrow" then arrowShot = sh end end
+  check(arrowShot and arrowShot.vx < 0 and not arrowShot.mine, "a Fallen Ranger looses an arrow at you")
+  steps(s, 60)
+  check(s.hp == 14, "the arrow hurts")
+  check(r1.hp == 2 and not r1.dead, "rangers take two hits with the leather whip")
+  -- an acolyte casts a bolt
+  s = stage2(); p = s.player
+  p.x, s.cam = 100, 0
+  local ac = { kind = "acolyte", x = 200, y = 176, hp = 2, face = -1, t = 0, cool = 0, mode = "walk", home = 200 }
+  s.foes[1] = ac
+  steps(s, 2)
+  check(ac.mode == "cast", "an acolyte stops to cast")
+  steps(s, 30)
+  local boltShot
+  for _, sh in ipairs(s.shots) do if sh.kind == "bolt" then boltShot = sh end end
+  check(boltShot and boltShot.vx < 0, "and hurls a fel bolt")
+  -- shades drift in waves
+  s = stage2(); p = s.player
+  p.x, s.cam = 300, 190
+  s.spawnT[1] = 0
+  tap(s)
+  local shade
+  for _, f in ipairs(s.foes) do if f.kind == "shade" then shade = f end end
+  check(shade, "shades drift in along the hall")
+  local ys = {}
+  for i = 1, 120 do tap(s); s.player.safe = 99; ys[#ys + 1] = shade.y end
+  table.sort(ys)
+  check(ys[#ys] - ys[1] > 20, "in long waves")
+  -- loose blocks shake, then fall
+  s = stage2(); p = s.player
+  local bl = s.blocks[1]
+  p.x, p.y, s.cam = bl.x - 30, 128, bl.x - 120        -- up on the gallery
+  tap(s)
+  check(bl.mode == "hang", "a loose block hangs until you're close")
+  p.x = bl.x - 10
+  tap(s)
+  check(bl.mode == "shake", "then shakes")
+  steps(s, 30)
+  check(bl.mode == "fall" or bl.mode == "gone", "and drops")
+  steps(s, 60)
+  check(bl.mode == "gone" and s.hp == 13, "and hurts if it lands on you")
+  -- Sunwell water: a lob that bursts into holy fire
+  s = stage2(); p = s.player
+  s.sub, s.shards = "water", 3
+  p.x, s.cam = 120, 30
+  local gh = { kind = "ghoul", x = 152, y = 176, hp = 3, face = -1, t = 0, rise = 0 }
+  s.foes[1] = gh
+  p.safe = 99
+  tap(s, { up = true }, { whip = true })
+  check(s.shots[1] and s.shots[1].kind == "water", "up + whip lobs the Sunwell water")
+  steps(s, 40)
+  local fl
+  for _, sh in ipairs(s.shots) do if sh.kind == "flame" then fl = sh end end
+  check(fl and fl.y == G.GROUND, "it bursts into holy fire on the floor")
+  gh.x = fl.x
+  steps(s, 50)
+  check(gh.dead or #s.foes == 0, "the fire burns a ghoul again and again")
+  steps(s, 60)
+  check(#s.shots == 0, "then dies down")
+  -- double and triple shot
+  s = stage2(); p = s.player
+  s.sub, s.shards = "dagger", 9
+  p.x, s.cam = 40, 0
+  tap(s, { up = true }, { whip = true }); steps(s, 20)
+  tap(s, { up = true }, { whip = true })
+  check(#s.shots == 1, "one dagger at a time")
+  steps(s, 60)
+  G.TakeItem(s, "multi2")
+  tap(s, { up = true }, { whip = true }); steps(s, 18)
+  tap(s, { up = true }, { whip = true })
+  check(#s.shots == 2, "double shot lets two fly")
+  steps(s, 60)
+  G.TakeItem(s, "multi3")
+  for _ = 1, 3 do tap(s, { up = true }, { whip = true }); steps(s, 18) end
+  check(#s.shots == 3, "triple shot, three")
+  G.TakeItem(s, "sub_axe")
+  check(s.multi == 1 and s.sub == "axe", "a new weapon loses the shot upgrade")
+  -- the hourglass
+  s = stage2(); p = s.player
+  s.sub, s.shards = "hourglass", 6
+  p.x, s.cam = 40, 0
+  local bt = { kind = "bat", x = 200, y = 150, baseY = 150, hp = 1, face = -1, t = 0, mode = "wave" }
+  s.foes[1] = bt
+  tap(s, { up = true }, { whip = true })
+  check(s.freeze > 0 and s.shards == 1, "the hourglass stops time for five shards")
+  local bx0 = bt.x
+  steps(s, 60)
+  check(bt.x == bx0, "foes hold still while it runs")
+  steps(s, 150)
+  check(s.freeze == 0 and bt.x ~= bx0, "then move again")
+  s.shards = 4
+  tap(s, { up = true }, { whip = true })
+  check(s.freeze == 0, "it needs five shards")
+  -- invisibility
+  s = stage2(); p = s.player
+  G.TakeItem(s, "potion")
+  G.Hurt(s, 2, p.x + 5)
+  check(s.hp == 16 and s.invisible > 0, "the invisibility potion keeps you from harm")
+  steps(s, 60 * 7)
+  G.Hurt(s, 2, p.x + 5)
+  check(s.hp == 14, "for a while")
+  -- the Naaru light
+  s = stage2(); p = s.player
+  s.foes[1] = { kind = "ghoul", x = p.x + 60, y = 176, hp = 1, face = -1, t = 0, rise = 0 }
+  s.foes[2] = { kind = "shade", x = p.x + 100, y = 140, baseY = 140, hp = 1, face = -1, t = 0 }
+  s.foes[3] = { kind = "ghoul", x = p.x + 900, y = 176, hp = 1, face = -1, t = 0, rise = 0 }
+  G.TakeItem(s, "naaru")
+  check(s.foes[1].dead and s.foes[2].dead and not s.foes[3].dead and s.flashWhite, "the Naaru light fells every foe on screen")
+  -- the Great Gargoyle
+  s = stage2(); p = s.player
+  p.x, s.cam, s.reached = st2.arena + 100, st2.arena - 10, st2.arena
+  steps(s, 30, { right = true })
+  check(s.gate and s.boss and s.boss.kind == "greatgargoyle", "the Great Gargoyle wakes at the top of the spire")
+  p.safe = 999
+  local xs, crawlers = {}, 0
+  for _ = 1, 60 * 8 do
+    tap(s); p.safe = 999
+    xs[#xs + 1] = s.boss.x
+    for _, f in ipairs(s.foes) do if f.kind == "crawler" and f.landed then crawlers = crawlers + 1 end end
+  end
+  table.sort(xs)
+  check(xs[#xs] - xs[1] > 150, "it sweeps back and forth across the hall")
+  check(crawlers > 0, "dropping stone shards that creep along the floor")
+  local cr
+  for _, f in ipairs(s.foes) do if f.kind == "crawler" then cr = f end end
+  if cr then
+    local cx0 = cr.x
+    tap(s)
+    check((cr.x - cx0) * (p.x - cx0) > 0, "toward you")
+  end
+  s.bossHp = 1; s.boss.flash = 0
+  s.boss.x, s.boss.y = p.x + 22, p.y - 20
+  p.face, p.state = 1, "ground"
+  s.boss.mode = "hold"                       -- held still for the test
+  tap(s, {}, { whip = true }); steps(s, 12)
+  check(s.boss.mode == "dead", "and falls to the whip")
+  -- (and at the bottom of its waves a standing whip reaches it)
+  local lowest = 110 + 36
+  local _, by, _, bh = G.FoeBox({ kind = "greatgargoyle", x = 0, y = lowest })
+  check(by + bh > G.GROUND - 27, "its lowest swoop comes within reach of a standing whip")
+  local left = 0
+  for _, f in ipairs(s.foes) do if f.kind == "crawler" then left = left + 1 end end
+  check(left == 0, "its shards crumble with it")
+  p.x = st2.arena + 30
+  steps(s, 160)
+  local orb2
+  for _, it in ipairs(s.items) do if it.kind == "orb" then orb2 = it end end
+  check(orb2, "it leaves a light")
+  p.x = orb2.x; steps(s, 2)
+  check(s.phase == "clear", "and taking it clears the spire")
+  local r2
+  for _ = 1, 60 * 30 do r2 = tap(s); if r2 then break end end
+  check(r2 == "over" and s.shards == 0, "after the last stage the shards count too, and the game ends")
+
   -- items fall to the ground and fade
   s = fresh(); calm(s)
   s.items[1] = { kind = "roast", x = 200, y = 120, vy = 0, t = 0 }
@@ -1499,6 +1686,24 @@ do
     s.phase = sc
     scr:Begin(); def.Draw(s, scr); scr:End()
   end
+  local s2 = def.New(2); G.NextStage(s2); steps(s2, 100)
+  s2.foes = {}
+  for _, k in ipairs({ "ranger", "acolyte", "shade", "gargoyle", "crawler", "ghoul", "bat", "lynx" }) do
+    local f = { kind = k, x = 120, y = 150, baseY = 150, hp = 1, face = 1, t = 0.3, rise = 0, mode = "walk", home = 120, cool = 1, landed = true }
+    s2.foes[#s2.foes + 1] = f
+  end
+  s2.foes[1].loose = 0.2; s2.foes[2].mode = "cast"
+  for _, k in ipairs({ "water", "flame", "arrow", "bolt", "dagger", "axe" }) do
+    s2.shots[#s2.shots + 1] = { kind = k, x = 100, y = 170, vx = 1, vy = 0, face = 1, t = 0.1, hit = {} }
+  end
+  for k in pairs(G.ITEM_SPRITE) do s2.items[#s2.items + 1] = { kind = k, x = 60, y = 176, t = 0, landed = true } end
+  s2.blocks[1].mode = "shake"
+  s2.sub, s2.multi, s2.freeze, s2.invisible, s2.flashWhite = "hourglass", 3, 1, 1, 0.3
+  s2.boss = { kind = "greatgargoyle", x = 120, y = 90, t = 0.3, mode = "fly", dir = -1, dropT = 1 }
+  scr:Begin(); def.Draw(s2, scr); scr:End()
+  s2.sub = "water"; scr:Begin(); def.Draw(s2, scr); scr:End()
+  s2.phase = "clear"; scr:Begin(); def.Draw(s2, scr); scr:End()
+  s2.phase = "ready"; scr:Begin(); def.Draw(s2, scr); scr:End()
   s.boss = { kind = "banshee", x = 100, y = 90, t = 0.2, mode = "hover", hx = 100, hy = 90 }
   s.shots[1] = { kind = "axe", x = 50, y = 100, vx = 0, vy = 0, t = 0, face = 1, hit = {} }
   s.items[1] = { kind = "orb", x = 60, y = 176, t = 0, landed = true, keep = true }
