@@ -114,18 +114,52 @@ local STAGES = {
     arena = 2048,
     boss = "greatgargoyle",
   },
+  {
+    name = "THE DEAD SCAR",
+    length = 2560,
+    look = "scar",
+    pits = { { 520, 600 }, { 1120, 1152 }, { 1520, 1660 } },        -- plague pools
+    ledges = { { 500, 620, 128 }, { 1480, 1700, 128 } },              -- broken slabs over the wide pools
+    stairs = { { 452, 176, 500, 128 }, { 668, 176, 620, 128 }, { 1432, 176, 1480, 128 }, { 1748, 176, 1700, 128 } },
+    banners = { 180, 820, 1300, 1980, 2240 },
+    lamps = {
+      { 90, 176, "shard" }, { 220, 176, "crystal" }, { 360, 176, "shard" }, { 560, 128, "big" },
+      { 720, 176, "shard" }, { 860, 176, "sub_axe" }, { 1000, 176, "shard" }, { 1200, 176, "multi2" },
+      { 1340, 176, "roast" }, { 1560, 128, "shard" }, { 1640, 128, "potion" }, { 1820, 176, "big" },
+      { 1960, 176, "crystal" }, { 2080, 176, "naaru" }, { 2200, 176, "shard" }, { 2400, 176, "big" },
+      { 2500, 176, "roast" },
+    },
+    placed = {
+      { "skeleton", 300 }, { "totem", 420 }, { "skeleton", 760 }, { "skeleton", 900 }, { "totem", 1060 },
+      { "skeleton", 1300 }, { "totem", 1400 }, { "skeleton", 1900 }, { "skeleton", 2100 }, { "totem", 2220 },
+    },
+    spawns = {
+      { "ghoul", 0, 480, 1.2, 4 }, { "horror", 440, 700, 3.0, 1 }, { "bat", 700, 1100, 2.4, 2 },
+      { "horror", 1080, 1200, 3.0, 1 }, { "ghoul", 1160, 1420, 1.2, 4 }, { "horror", 1440, 1740, 3.0, 2 },
+      { "ghoul", 1760, 2280, 1.1, 4 }, { "bat", 1900, 2280, 2.6, 2 },
+    },
+    blocks = {},
+    checkpoints = { 40, 1160, 1760, 2316 },
+    arena = 2304,
+    boss = "abominations",
+  },
 }
 G.STAGES = STAGES
 
 -- how each look is drawn
 local LOOKS = {
-  road = { wall = "dm_wall", wallW = 80, wallY = GROUND - 44, ground = "dm_ground", groundW = 64,
+  road = { sky = { "dm_sky", 256, HUD, 0.2 }, mid = { "dm_forest", 128, 120, 0.5 },
+           wall = "dm_wall", wallW = 80, wallY = GROUND - 44, ground = "dm_ground", groundW = 64,
            ledge = "dm_ledge", ledgeDy = 0, step = "dm_step", stepfill = "dm_stepfill", pitedge = "dm_pitedge",
-           lamp = "dm_lamp", lampW = 9, lampH = 25, banner = "dm_banner", bannerY = GROUND - 37, sky = true },
+           lamp = "dm_lamp", lampW = 9, lampH = 25, banner = "dm_banner", bannerY = GROUND - 37 },
   spire = { wall = "dm_spire_wall", wallW = 96, wallY = HUD, ground = "dm_spire_floor", groundW = 32,
             ledge = "dm_gallery", ledgeDy = -12, step = "dm_spire_step", stepfill = "dm_spire_stepfill",
             pitedge = "dm_spire_pitedge", lamp = "dm_sconce", lampW = 9, lampH = 13, banner = "dm_spire_banner",
             bannerY = HUD + 12 },
+  scar = { sky = { "dm_scar_sky", 256, HUD, 0.25 }, mid = { "dm_scar_plain", 128, 140, 0.6 },
+           ground = "dm_scar_ground", groundW = 64, ledge = "dm_scar_slab", ledgeDy = 0,
+           step = "dm_scar_step", stepfill = "dm_scar_stepfill", lamp = "dm_brazier", lampW = 11, lampH = 26,
+           banner = "dm_scar_banner", bannerY = GROUND - 62, pool = true },
 }
 G.LOOKS = LOOKS
 
@@ -159,7 +193,8 @@ end
 
 ---------------------------------------------------------------- set-up
 
-local FOE_HP = { ghoul = 1, bat = 1, lynx = 1, shade = 1, gargoyle = 2, acolyte = 2, ranger = 2, crawler = 1 }
+local FOE_HP = { ghoul = 1, bat = 1, lynx = 1, shade = 1, gargoyle = 2, acolyte = 2, ranger = 2, crawler = 1,
+                 skeleton = 2, horror = 2, totem = 6 }
 
 local function newPlayer(x)
   return { x = x, y = GROUND, vx = 0, vy = 0, face = 1, state = "ground", crouch = false,
@@ -171,6 +206,8 @@ local function placeFoe(s, kind, x, y)
   if kind == "lynx" then f.mode = "sit" end
   if kind == "ranger" then f.cool = 1.0 + (x % 7) * 0.1 end
   if kind == "acolyte" then f.cool = 1.6; f.mode = "walk"; f.home = x end
+  if kind == "skeleton" then f.cool = 1.2 + (x % 5) * 0.2; f.home = x end
+  if kind == "totem" then f.cool = 1.0; f.high = false end
   s.foes[#s.foes + 1] = f
   return f
 end
@@ -243,8 +280,10 @@ local FOE_BOX = {                -- half width, height above the feet (or around
   ghoul = { 6, 30 }, lynx = { 10, 12 }, bat = { 6, 8 }, banshee = { 12, 26 },
   ranger = { 6, 30 }, acolyte = { 6, 30 }, crawler = { 4, 6 },
   shade = { 6, 18 }, gargoyle = { 9, 12 }, greatgargoyle = { 16, 30 },
+  skeleton = { 6, 30 }, horror = { 8, 20 }, totem = { 6, 38 }, knucklerot = { 12, 40 }, luzran = { 12, 40 },
 }
 local FLIERS = { bat = true, banshee = true, shade = true, gargoyle = true, greatgargoyle = true }
+local BOSS_BODIES = { abominations = { "knucklerot", "luzran" } }
 local function foeBox(f)
   local b = FOE_BOX[f.kind]
   if FLIERS[f.kind] then return f.x - b[1], f.y - b[2] / 2, b[1] * 2, b[2] end
@@ -469,6 +508,18 @@ local function spawn(s, kind)
     local side = p.face > 0 and 1 or -1
     local f = placeFoe(s, kind, side > 0 and s.cam + W + 8 or s.cam - 8, p.y - 40 - rand(s) * 20)
     f.baseY, f.face, f.mode = p.y - 18, -side, "dive"
+  elseif kind == "horror" then
+    -- a plague horror heaves itself out of a pool on screen, toward you
+    for _, pt in ipairs(st.pits) do
+      local cx = (pt[1] + pt[2]) / 2
+      if cx > s.cam + 16 and cx < s.cam + W - 16 then
+        local f = placeFoe(s, "horror", cx, GROUND + 18)
+        f.face = p.x < cx and -1 or 1
+        f.mode, f.vx, f.vy = "leap", f.face * ((pt[2] - pt[1]) / 2 + 14) / 0.95, -300
+        ns.Sound("out_bomb")
+        return
+      end
+    end
   elseif kind == "shade" then
     -- drifting through the walls in long waves, at the height you were
     local side = rand(s) < 0.6 and (p.face > 0 and 1 or -1) or (p.face > 0 and -1 or 1)
@@ -477,8 +528,16 @@ local function spawn(s, kind)
   end
 end
 
-local function shoot(s, kind, x, y, dir)
-  s.shots[#s.shots + 1] = { kind = kind, x = x, y = y, vx = dir * (kind == "arrow" and 130 or 90), vy = 0, face = dir, hit = {} }
+local SHOT_SPEED = { arrow = 130, bolt = 90, fireball = 80 }
+local function shoot(s, kind, x, y, dir, vx, vy)
+  s.shots[#s.shots + 1] = { kind = kind, x = x, y = y, vx = vx or dir * (SHOT_SPEED[kind] or 90), vy = vy or 0,
+                            face = dir, hit = {}, t = 0 }
+end
+-- a lob that lands near x: thrown bones and poison globs
+local function lob(s, kind, x, y, tx, up)
+  local dir = tx < x and -1 or 1
+  local vx = dir * max(40, min(110, abs(tx - x) * 0.9))
+  shoot(s, kind, x, y, dir, vx, -(up or 230))
 end
 
 local function updateFoes(s, dt)
@@ -561,6 +620,48 @@ local function updateFoes(s, dt)
           f.mode, f.cool = "walk", 2.5
         end
       end
+    elseif k == "skeleton" then
+      -- shuffles about its spot and hurls bones at you in high arcs
+      f.face = p.x < f.x and -1 or 1
+      f.cool = f.cool - dt
+      if f.throwT then f.throwT = f.throwT - dt; if f.throwT <= 0 then f.throwT = nil end end
+      local dir = (f.t % 3 < 1.5) and 1 or -1
+      local nx = f.x + dir * 16 * dt
+      if abs(nx - f.home) < 20 and standing(st, nx, f.y) then f.x = nx end
+      if f.cool <= 0 and onScreen(f) then
+        f.cool, f.throwT = 2.2, 0.3
+        lob(s, "bone", f.x + f.face * 6, f.y - 28, p.x, 240)
+      end
+    elseif k == "horror" then
+      if f.mode == "leap" then
+        local y0 = f.y
+        f.vy = f.vy + GRAVITY * dt
+        f.x, f.y = f.x + f.vx * dt, f.y + f.vy * dt
+        if f.vy > 0 then
+          local land = landing(st, f.x, y0, f.y)
+          if land then f.y, f.mode, f.cool = land, "walk", 1.2 end
+        end
+        if f.y > H + 20 then f.gone = true end
+      else
+        -- creeps toward you, spitting poison
+        f.face = p.x < f.x and -1 or 1
+        f.x = f.x + f.face * 20 * dt
+        if not standing(st, f.x, f.y) then f.mode, f.vx, f.vy = "leap", 0, 0 end    -- back into the sludge
+        f.cool = f.cool - dt
+        if f.cool <= 0 then
+          f.cool = 2.6
+          lob(s, "glob", f.x + f.face * 6, f.y - 16, p.x, 160)
+        end
+      end
+    elseif k == "totem" then
+      -- a stack of skulls: spits fel fire, high and low by turns
+      f.face = p.x < f.x and -1 or 1
+      f.cool = f.cool - dt
+      if f.cool <= 0 and onScreen(f) then
+        f.cool = 1.8
+        f.high = not f.high
+        shoot(s, "fireball", f.x + f.face * 8, f.y - (f.high and 30 or 12), f.face)
+      end
     elseif k == "crawler" then
       -- a stone shard dropped by the Great Gargoyle: falls, then creeps at you
       if not f.landed then
@@ -579,17 +680,47 @@ local function updateFoes(s, dt)
 end
 
 ---------------------------------------------------------------- bosses
+-- A boss is one body or, for Knucklerot and Luzran, two sharing one health
+-- bar. A whip or a weapon striking a body knocks it back: it reels away
+-- for a moment, and can't hurt you while it does.
+
+local RECOIL_TIME = 0.6
+
+local function bodies(b)
+  return b.bodies or { b }
+end
+G.BossBodies = bodies
 
 local function wakeBoss(s)
   local st = G.Stage(s)
-  s.boss = { kind = st.boss, x = st.arena + W / 2, y = HUD - 20, t = 0, mode = "wake",
-             hx = st.arena + W / 2, hy = HUD + 50, dir = 1, dropT = 2.0 }
+  local b = { kind = st.boss, x = st.arena + W / 2, y = HUD - 20, t = 0, mode = "wake",
+              hx = st.arena + W / 2, hy = HUD + 50, dir = 1, dropT = 2.0 }
+  if BOSS_BODIES[st.boss] then
+    b.bodies = {}
+    for i, k in ipairs(BOSS_BODIES[st.boss]) do
+      b.bodies[i] = { kind = k, x = st.arena + W - 70 + (i - 1) * 36, y = GROUND, face = -1, t = 0,
+                      cool = 1.5 + i * 0.8, boss = b }
+    end
+  end
+  s.boss = b
 end
 
 -- The Wailing Banshee: like the great bat of the old castle games, she hangs
 -- in the air, swoops at where you stand, then drifts to a new spot.
 local function updateBanshee(s, b, dt)
   local p, st = s.player, G.Stage(s)
+  if (b.recoil or 0) > 0 then
+    -- struck: she reels up and away, then picks a new spot on the far side
+    b.recoil = b.recoil - dt
+    b.x = max(st.arena + 20, min(st.arena + W - 20, b.x + b.rdir * 100 * dt))
+    b.y = max(HUD + 24, b.y - 80 * dt)
+    if b.recoil <= 0 then
+      b.mode, b.t = "hover", 0
+      b.hx = b.rdir > 0 and st.arena + W - 40 - rand(s) * 50 or st.arena + 40 + rand(s) * 50
+      b.hy = HUD + 36 + rand(s) * 30
+    end
+    return
+  end
   if b.mode == "wake" then
     b.y = b.y + (90 - b.y) * min(1, dt * 1.5)
     if b.t > 1.6 then b.mode, b.t = "hover", 0 end
@@ -621,7 +752,13 @@ local function updateGargoyle(s, b, dt)
     b.y = b.y + (110 - b.y) * min(1, dt * 1.5)
     if b.t > 1.6 then b.mode, b.t = "fly", 0 end
   elseif b.mode == "fly" then
-    b.x = b.x + b.dir * 46 * dt
+    local speed = 46
+    if (b.recoil or 0) > 0 then
+      -- struck: it wheels away from you, faster
+      b.recoil = b.recoil - dt
+      b.dir, speed = b.rdir, 110
+    end
+    b.x = b.x + b.dir * speed * dt
     if b.x > st.arena + W - 34 then b.dir = -1 elseif b.x < st.arena + 34 then b.dir = 1 end
     b.y = 110 + math.sin(b.t * 2.4) * 36      -- its waves dip low enough to whip standing
     b.dropT = b.dropT - dt
@@ -632,6 +769,46 @@ local function updateGargoyle(s, b, dt)
         f.vy, f.landed = 0, false
       end
     end
+  end
+end
+
+-- Knucklerot and Luzran: two abominations, like the twin mummies of the old
+-- castle games. They lumber at you and keep their distance by turns;
+-- Knucklerot spits poison, Luzran charges with his hook to knock you away.
+local function updateAbominations(s, b, dt)
+  local p, st = s.player, G.Stage(s)
+  if b.mode == "wake" then
+    if b.t > 1.2 then b.mode, b.t = "fight", 0 end
+    return
+  end
+  for _, a in ipairs(b.bodies) do
+    a.t = a.t + dt
+    local dist = p.x - a.x
+    if (a.recoil or 0) > 0 then
+      a.recoil = a.recoil - dt
+      a.x = a.x + a.rdir * 70 * dt
+      a.charge = nil
+    elseif a.charge then
+      a.charge = a.charge - dt
+      a.x = a.x + a.face * 115 * dt
+      if a.charge <= 0 then a.charge = nil end
+    else
+      a.face = dist < 0 and -1 or 1
+      if abs(dist) > 64 then a.x = a.x + a.face * 22 * dt
+      elseif abs(dist) < 40 then a.x = a.x - a.face * 18 * dt end
+      a.cool = a.cool - dt
+      if a.cool <= 0 then
+        if a.kind == "knucklerot" then
+          a.cool = 2.2
+          lob(s, "glob", a.x + a.face * 14, a.y - 30, p.x, 200)
+        else
+          a.cool = 3.0
+          a.charge = 0.6
+          ns.Sound("out_shoot")
+        end
+      end
+    end
+    a.x = max(st.arena + 24, min(st.arena + W - 24, a.x))
   end
 end
 
@@ -648,7 +825,9 @@ local function updateBoss(s, dt)
     return
   end
   if s.freeze > 0 and b.mode ~= "wake" then return end
-  if b.kind == "banshee" then updateBanshee(s, b, dt) else updateGargoyle(s, b, dt) end
+  if b.kind == "banshee" then updateBanshee(s, b, dt)
+  elseif b.kind == "greatgargoyle" then updateGargoyle(s, b, dt)
+  else updateAbominations(s, b, dt) end
 end
 
 ---------------------------------------------------------------- loose blocks
@@ -693,7 +872,8 @@ local function puff(s, x, y)
   s.fx[#s.fx + 1] = { x = x, y = y, t = 0 }
 end
 
-local FOE_SCORE = { ghoul = 100, bat = 200, lynx = 200, shade = 300, gargoyle = 300, acolyte = 300, ranger = 400, crawler = 100 }
+local FOE_SCORE = { ghoul = 100, bat = 200, lynx = 200, shade = 300, gargoyle = 300, acolyte = 300, ranger = 400, crawler = 100,
+                    skeleton = 300, horror = 300, totem = 600 }
 local function killFoe(s, f)
   f.dead = true
   puff(s, f.x, FLIERS[f.kind] and f.y or f.y - 10)
@@ -703,16 +883,23 @@ local function killFoe(s, f)
   if f.kind ~= "crawler" and rand(s) < 0.25 then drop(s, "shard", f.x, FLIERS[f.kind] and f.y or f.y - 10) end
 end
 
-local function hitBoss(s, dmg)
+local function hitBoss(s, dmg, body)
   local b = s.boss
   if not b or b.mode == "dead" or b.mode == "wake" or (b.flash or 0) > 0 then return end
+  body = body or b
   s.bossHp = max(0, s.bossHp - dmg)
   b.flash = 0.35
+  -- knocked back, away from you
+  body.recoil = RECOIL_TIME
+  body.rdir = body.x < s.player.x and -1 or 1
   ns.Sound("out_hit")
   if s.bossHp <= 0 then
     b.mode, b.t = "dead", 0
     s.score = s.score + 3000
-    for k = 0, 5 do puff(s, b.x + (k % 3 - 1) * 12, b.y + (floor(k / 3) - 0.5) * 16) end
+    for _, bd in ipairs(bodies(b)) do
+      local cy = FLIERS[bd.kind] and bd.y or bd.y - 20
+      for k = 0, 5 do puff(s, bd.x + (k % 3 - 1) * 12, cy + (floor(k / 3) - 0.5) * 16) end
+    end
     for _, f in ipairs(s.foes) do if f.kind == "crawler" then f.dead = true end end
     ns.Sound("out_bomb")
   end
@@ -777,11 +964,12 @@ local function updateItems(s, dt)
       if not frozen then
         local y0 = sh.y
         sh.x = sh.x + sh.vx * dt
-        if sh.kind == "axe" or sh.kind == "water" then
+        if sh.kind == "axe" or sh.kind == "water" or sh.kind == "bone" or sh.kind == "glob" then
           sh.vy = sh.vy + (sh.kind == "axe" and 620 or 520) * dt
           sh.y = sh.y + sh.vy * dt
-          sh.t = sh.t + dt
         end
+        sh.t = (sh.t or 0) + dt
+        if sh.kind == "glob" and sh.vy > 0 and landing(st, sh.x, y0, sh.y) then sh.gone = true end
         if sh.kind == "water" and sh.vy > 0 then
           local land = landing(st, sh.x, y0, sh.y)
           if land then
@@ -802,6 +990,8 @@ local function shotBox(sh)
   if sh.kind == "axe" then return sh.x - 6, sh.y - 6, 12, 12 end
   if sh.kind == "flame" then return sh.x - 8, sh.y - 12, 16, 12 end
   if sh.kind == "water" then return sh.x - 3, sh.y - 4, 7, 8 end
+  if sh.kind == "fireball" then return sh.x - 3, sh.y - 3, 7, 6 end
+  if sh.kind == "glob" or sh.kind == "bone" then return sh.x - 3, sh.y - 2, 6, 5 end
   return sh.x - 5, sh.y - 3, 10, 6
 end
 local SHOT_DMG = { dagger = 1, axe = 2, flame = 1, water = 1 }
@@ -829,9 +1019,13 @@ local function collide(s)
         if f.hp <= 0 then killFoe(s, f) end
       end
     end
-    if s.boss and not a.hit.boss and struck(s.boss, wx, wy, ww, wh) then
-      a.hit.boss = true
-      hitBoss(s, WHIP_DMG[s.whip])
+    if s.boss and not a.hit.boss then
+      for _, bd in ipairs(bodies(s.boss)) do
+        if not a.hit.boss and struck(bd, wx, wy, ww, wh) then
+          a.hit.boss = true
+          hitBoss(s, WHIP_DMG[s.whip], bd)
+        end
+      end
     end
   end
   -- your thrown weapons: daggers stop at the first foe, axes cut through,
@@ -851,11 +1045,15 @@ local function collide(s)
           if sh.kind == "dagger" then sh.gone = true end
         end
       end
-      local last = sh.hit.boss
-      if s.boss and (not last or (again and sh.t - last >= again)) and struck(s.boss, sx, sy, sw, shh) then
-        sh.hit.boss = sh.t or 0
-        hitBoss(s, SHOT_DMG[sh.kind])
-        if sh.kind == "dagger" then sh.gone = true end
+      if s.boss then
+        for _, bd in ipairs(bodies(s.boss)) do
+          local last = sh.hit.boss
+          if not sh.gone and (not last or (again and sh.t - last >= again)) and struck(bd, sx, sy, sw, shh) then
+            sh.hit.boss = sh.t or 0
+            hitBoss(s, SHOT_DMG[sh.kind], bd)
+            if sh.kind == "dagger" then sh.gone = true end
+          end
+        end
       end
     end
   end
@@ -875,7 +1073,13 @@ local function collide(s)
     end
   end
   local b = s.boss
-  if b and b.mode ~= "dead" and b.mode ~= "wake" and overlap(px, py, pw, ph, foeBox(b)) then G.Hurt(s, 3, b.x) end
+  if b and b.mode ~= "dead" and b.mode ~= "wake" then
+    for _, bd in ipairs(bodies(b)) do
+      if (bd.recoil or 0) <= 0 and overlap(px, py, pw, ph, foeBox(bd)) then
+        G.Hurt(s, bd.charge and 4 or 3, bd.x)
+      end
+    end
+  end
 end
 
 local function sweep(list)
@@ -998,15 +1202,16 @@ end
 local function drawStage(s, screen)
   local st, cam = G.Stage(s), s.cam
   local L = LOOKS[st.look]
-  if L.sky then
-    -- far sky and city, slowly; the dead forest a little faster
-    local o = floor(cam * 0.2) % 256
-    for x = -o, W, 256 do screen:Sprite("dm_sky", x, HUD, "BACKGROUND") end
-    o = floor(cam * 0.5) % 128
-    for x = -o, W, 128 do screen:Sprite("dm_forest", x, 120, "BACKGROUND") end
+  -- far layers scroll slower than the near ones, for depth
+  for _, layer in ipairs({ L.sky, L.mid }) do
+    local o = floor(cam * layer[4]) % layer[2]
+    for x = -o, W, layer[2] do screen:Sprite(layer[1], x, layer[3], "BACKGROUND") end
   end
-  local o = floor(cam) % L.wallW
-  for x = -o, W, L.wallW do screen:Sprite(L.wall, x, L.wallY, "BACKGROUND") end
+  local o
+  if L.wall then
+    o = floor(cam) % L.wallW
+    for x = -o, W, L.wallW do screen:Sprite(L.wall, x, L.wallY, "BACKGROUND") end
+  end
   for _, bx in ipairs(st.banners or {}) do
     local x = bx - cam
     if x > -16 and x < W then screen:Sprite(L.banner, x, L.bannerY, "BORDER") end
@@ -1021,9 +1226,19 @@ local function drawStage(s, screen)
   for _, pt in ipairs(st.pits) do
     local x0, x1 = pt[1] - cam, pt[2] - cam
     if x1 > 0 and x0 < W then
-      screen:Rect(x0, GROUND - 1, x1 - x0, H - GROUND + 1, 0, 0, 0, 1, "BORDER")
-      screen:Sprite(L.pitedge, x0 - 6, GROUND, "BORDER")
-      screen:SpriteFlip(L.pitedge, x1, GROUND, "BORDER")
+      if L.pool then
+        -- a plague pool: green sludge, bubbling at the top
+        screen:Rect(x0, GROUND + 2, x1 - x0, H - GROUND - 2, 0, 0.42, 0, 1, "BORDER")
+        screen:Rect(x0, GROUND - 1, x1 - x0, 3, 0, 0, 0, 1, "BORDER")
+        local fr = floor(s.t * 3) % 2
+        for x = x0, x1 - 1, 16 do screen:Sprite("dm_sludge" .. fr, x, GROUND + 2, "BORDER") end
+        screen:Rect(x0 - 1, GROUND, 1, H - GROUND, 0, 0, 0, 1, "BORDER")
+        screen:Rect(x1, GROUND, 1, H - GROUND, 0, 0, 0, 1, "BORDER")
+      else
+        screen:Rect(x0, GROUND - 1, x1 - x0, H - GROUND + 1, 0, 0, 0, 1, "BORDER")
+        screen:Sprite(L.pitedge, x0 - 6, GROUND, "BORDER")
+        screen:SpriteFlip(L.pitedge, x1, GROUND, "BORDER")
+      end
     end
   end
   for _, tx in ipairs(st.trees or {}) do
@@ -1110,6 +1325,9 @@ local function foeSprite(s, f)
   if k == "ranger" then return f.loose and "dm_ranger1" or "dm_ranger0" end
   if k == "acolyte" then return f.mode == "cast" and "dm_acolyte1" or "dm_acolyte0" end
   if k == "crawler" then return (floor(f.t * 6) % 2 == 0) and "dm_crawler0" or "dm_crawler1" end
+  if k == "skeleton" then return f.throwT and "dm_skeleton1" or "dm_skeleton0" end
+  if k == "horror" then return f.mode == "leap" and "dm_horror1" or "dm_horror0" end
+  if k == "totem" then return "dm_totem" end
 end
 G.FoeSprite = foeSprite
 
@@ -1187,6 +1405,11 @@ function G.Draw(s, screen)
       if flash then r, g, bl = 1, 0.4, 0.4 end
       if b.kind == "banshee" then
         drawAt(screen, (floor(b.t * 3) % 2 == 0) and "dm_banshee0" or "dm_banshee1", b.x - cam, b.y + 17, 1, "ARTWORK", r, g, bl)
+      elseif b.bodies then
+        for _, bd in ipairs(b.bodies) do
+          local step = (bd.charge and floor(bd.t * 8) or floor(bd.t * 3)) % 2
+          drawAt(screen, "dm_" .. bd.kind .. step, bd.x - cam, bd.y, bd.face, "ARTWORK", r, g, bl)
+        end
       else
         local nm = (floor(b.t * 2.6) % 2 == 0) and "dm_greatgargoyle0" or "dm_greatgargoyle1"
         drawAt(screen, nm, b.x - cam, b.y + 21, b.dir or 1, "ARTWORK", r, g, bl)
@@ -1201,7 +1424,15 @@ function G.Draw(s, screen)
     elseif sh.kind == "water" then screen:SpriteC("dm_sunwell", x, sh.y, "ARTWORK")
     elseif sh.kind == "flame" then drawAt(screen, (floor(sh.t * 10) % 2 == 0) and "dm_flame0" or "dm_flame1", x, sh.y, 1, "ARTWORK")
     elseif sh.kind == "arrow" then drawAt(screen, "dm_arrow", x, sh.y + 2, sh.face, "ARTWORK")
-    elseif sh.kind == "bolt" then screen:SpriteC("dm_bolt", x, sh.y, "ARTWORK") end
+    elseif sh.kind == "bolt" then screen:SpriteC("dm_bolt", x, sh.y, "ARTWORK")
+    elseif sh.kind == "fireball" then screen:SpriteC("dm_fireball", x, sh.y, "ARTWORK")
+    elseif sh.kind == "glob" then screen:SpriteC("dm_glob", x, sh.y, "ARTWORK")
+    elseif sh.kind == "bone" then
+      -- a bone tumbles: flipped back and forth as it flies
+      local sp = ns.ATLAS.dm_bone
+      if floor((sh.t or 0) * 10) % 2 == 0 then screen:Sprite("dm_bone", x - 3, sh.y - 1, "ARTWORK")
+      else screen:SpriteFlip("dm_bone", x - 3, sh.y - 1, "ARTWORK") end
+    end
   end
   -- the hunter: blinking while untouchable, see-through while invisible
   local blinking = p.safe > 0 and p.state ~= "hurt" and floor(s.t * 15) % 2 == 0

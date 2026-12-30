@@ -6,6 +6,8 @@ Pixel Arcade was called Pixelwright up to 0.7.4.
 
 - New game, in testing: Deatholme, stage 1 (the Ghostlands road and the Wailing Banshee). A blood elf hunter with a fel-chain whip, played like the classic castle-crawling platformers: delayed forward whip and low whip, fixed jump arc, stairs, knockback, arcane shards for the thrown dagger and axe, two whip upgrades, a stage timer.
 - Deatholme stage 2: Windrunner Spire, with the Great Gargoyle. Fallen Rangers, acolytes, shades and gargoyles; a broken gallery and loose blocks overhead. Clearing stage 1 now leads into it, keeping your whip, thrown weapon and shards.
+- Deatholme stage 3: the Dead Scar, ending with Knucklerot and Luzran together. Skeletons, plague horrors that leap from the sludge pools, skull totems, plague pools to cross on broken slabs.
+- Fixed: Deatholme's bosses had no recoil, so the Wailing Banshee kept coming and hit you even when your whip hit her first. Now a struck boss reels back and can't hurt you while it does; the Banshee then picks a new spot away from you, the Great Gargoyle wheels away.
 - New Deatholme finds: Sunwell water, the hourglass, double and triple shot, the invisibility potion and the Naaru light.
 - The arcade menu's rows are a little closer together, to fit four games.
 - Fixed: the high scores screen's note had a comma the pixel font can't draw.

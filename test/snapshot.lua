@@ -129,6 +129,32 @@ elseif which == "dm" then
     p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3
   elseif scene == "ready" then
     s.phase = "ready"
+  elseif scene == "scar" or scene == "pool" or scene == "abom" then
+    G.NextStage(s); G.NextStage(s); s.phase = "play"; p = s.player
+    s.foes = {}
+    for i in ipairs(s.spawnT) do s.spawnT[i] = 99 end
+    if scene == "scar" then
+      p.x = 330; s.cam = 250
+      s.foes[1] = { kind = "skeleton", x = 300, y = 176, hp = 2, face = 1, t = 0, home = 300, cool = 1, throwT = 0.2 }
+      s.foes[2] = { kind = "totem", x = 420, y = 176, hp = 6, face = -1, t = 0, cool = 1 }
+      s.foes[3] = { kind = "ghoul", x = 280, y = 176, hp = 1, face = 1, t = 0.2, rise = 0 }
+      s.shots[1] = { kind = "bone", x = 316, y = 128, vx = 60, vy = -20, face = 1, t = 0.1, hit = {} }
+      s.shots[2] = { kind = "fireball", x = 395, y = 160, vx = -80, vy = 0, face = -1, t = 0, hit = {} }
+      p.face = 1; p.attack = { t = 0.2, low = false, hit = {} }; s.whip = 3; s.sub = "axe"
+    elseif scene == "pool" then
+      p.x, p.y = 560, 128; s.cam = 450; p.face = -1
+      s.foes[1] = { kind = "horror", x = 540, y = 150, hp = 2, face = -1, t = 0, mode = "leap", vx = 0, vy = 0 }
+      s.foes[2] = { kind = "horror", x = 470, y = 176, hp = 2, face = 1, t = 0, mode = "walk", cool = 1 }
+      s.shots[1] = { kind = "glob", x = 495, y = 150, vx = 40, vy = 0, face = 1, t = 0, hit = {} }
+    elseif scene == "abom" then
+      p.x = 2380; s.cam = 2304; s.gate = true
+      s.boss = { kind = "abominations", t = 2, mode = "fight",
+                 bodies = { { kind = "knucklerot", x = 2440, y = 176, face = -1, t = 0.1, cool = 1 },
+                            { kind = "luzran", x = 2510, y = 176, face = -1, t = 0.4, cool = 1, charge = 0.3 } } }
+      s.bossHp = 9
+      s.shots[1] = { kind = "glob", x = 2415, y = 140, vx = -60, vy = 0, face = -1, t = 0, hit = {} }
+      p.attack = { t = 0.2, low = true, hit = {} }; p.crouch = true; s.whip = 3
+    end
   elseif scene == "spire" or scene == "gallery" or scene == "gboss" or scene == "fire" then
     G.NextStage(s); s.phase = "play"; p = s.player
     s.foes = {}

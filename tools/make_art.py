@@ -1966,9 +1966,10 @@ for ch, rows in FONT.items():
     SPRITES["font_" + ("%02x" % ord(ch))] = grid(["".join("w" if b == "1" else "." for b in r) for r in rows])
 
 # ---------------------------------------------------------------- Deatholme
-import deatholme_art, deatholme_art2
+import deatholme_art, deatholme_art2, deatholme_art3
 deatholme_art.add(SPRITES, grid)
 deatholme_art2.add(SPRITES, grid)
+deatholme_art3.add(SPRITES, grid)
 
 # ---------------------------------------------------------------- pack
 def pack(sprites):

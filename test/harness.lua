@@ -1646,9 +1646,145 @@ do
   check(orb2, "it leaves a light")
   p.x = orb2.x; steps(s, 2)
   check(s.phase == "clear", "and taking it clears the spire")
-  local r2
-  for _ = 1, 60 * 30 do r2 = tap(s); if r2 then break end end
-  check(r2 == "over" and s.shards == 0, "after the last stage the shards count too, and the game ends")
+  for _ = 1, 60 * 30 do tap(s); if s.stage == 3 then break end end
+  check(s.stage == 3 and s.phase == "ready", "clearing the spire leads on to the Dead Scar")
+
+  -- recoil: a struck boss reels back and can't touch you while it does
+  s = fresh(); calm(s); p = s.player
+  local st1 = G.STAGES[1]
+  p.x, s.cam, s.reached = st1.arena + 100, st1.arena - 10, st1.arena
+  steps(s, 30, { right = true })
+  steps(s, 120)
+  local bn = s.boss
+  bn.mode, bn.t = "swoop", 0.5
+  bn.sx, bn.sy, bn.tx, bn.ty = p.x + 60, 80, p.x + 18, p.y - 14
+  bn.x, bn.y = p.x + 22, p.y - 22
+  p.state, p.face, p.safe = "ground", 1, 0
+  local hp0 = s.hp
+  tap(s, {}, { whip = true }); steps(s, 11)
+  check((bn.recoil or 0) > 0 and s.bossHp == 15, "a whip hit knocks the Banshee back")
+  local bx1 = bn.x
+  steps(s, 10)
+  check(bn.x > bx1 and s.hp == hp0, "she reels away and can't touch you while she does")
+  steps(s, 40)
+  check(bn.mode == "hover" and bn.x > p.x + 30, "then picks a spot away from you before swooping again")
+  -- the gargoyle wheels away when struck
+  s = def.New(4); G.NextStage(s); steps(s, 100); calm(s); p = s.player
+  local st2b = G.STAGES[2]
+  p.x, s.cam, s.reached = st2b.arena + 100, st2b.arena - 10, st2b.arena
+  steps(s, 30, { right = true }); steps(s, 110)
+  local gg = s.boss
+  gg.mode = "fly"; gg.dir = -1; gg.x, gg.y = p.x + 24, p.y - 20
+  p.state, p.face = "ground", 1
+  tap(s, {}, { whip = true }); steps(s, 11)
+  check((gg.recoil or 0) > 0 and gg.rdir == 1, "a struck Great Gargoyle wheels away from you")
+
+  -- stage 3: the Dead Scar
+  local function stage3()
+    local s = def.New(11)
+    G.NextStage(s); G.NextStage(s)
+    steps(s, 100)
+    calm(s)
+    return s
+  end
+  s = stage3(); p = s.player
+  local st3 = G.STAGES[3]
+  check(st3.look == "scar" and st3.boss == "abominations", "stage 3 is the Dead Scar, ending with Knucklerot and Luzran")
+  -- plague pools are deadly
+  p.x, s.cam = 1136, 1040
+  steps(s, 80); calm(s)
+  check(s.phase == "dying", "a plague pool is as deadly as a pit")
+  -- a skull totem spits fire and takes six hits' worth
+  s = stage3(); p = s.player
+  p.x, s.cam = 300, 200
+  local tt = { kind = "totem", x = 400, y = 176, hp = 6, face = -1, t = 0, cool = 0, high = false }
+  s.foes[1] = tt
+  tap(s)
+  local fb
+  for _, sh in ipairs(s.shots) do if sh.kind == "fireball" then fb = sh end end
+  check(fb and fb.vx < 0, "a skull totem spits fel fire at you")
+  steps(s, 110)
+  local fb2
+  for _, sh in ipairs(s.shots) do if sh.kind == "fireball" and sh ~= fb then fb2 = sh end end
+  check(fb2 and fb2.y ~= fb.y, "high and low by turns")
+  s.shots = {}
+  p.x, p.safe = 376, 99
+  tap(s, {}, { whip = true }); steps(s, 30)
+  check(tt.hp == 5 and not tt.dead, "it takes more than one crack of the whip")
+  -- a skeleton hurls bones in arcs
+  s = stage3(); p = s.player
+  p.x, s.cam = 220, 120
+  local sk = { kind = "skeleton", x = 300, y = 176, hp = 2, face = -1, t = 0, cool = 0, home = 300 }
+  s.foes[1] = sk
+  tap(s)
+  local bone
+  for _, sh in ipairs(s.shots) do if sh.kind == "bone" then bone = sh end end
+  check(bone and bone.vx < 0 and bone.vy < 0, "a skeleton hurls a bone up and at you")
+  steps(s, 30)
+  check(bone.vy > 0, "and it comes down")
+  -- a plague horror heaves itself out of a pool when you're near
+  s = stage3(); p = s.player
+  p.x, s.cam = 470, 400
+  for i, sp in ipairs(st3.spawns) do if sp[1] == "horror" and p.x >= sp[2] and p.x <= sp[3] then s.spawnT[i] = 0 end end
+  tap(s)
+  local hz
+  for _, f in ipairs(s.foes) do if f.kind == "horror" then hz = f end end
+  check(hz and hz.mode == "leap" and hz.vy < 0, "a plague horror leaps out of the pool")
+  for _ = 1, 90 do tap(s); s.player.safe = 99; if hz.mode == "walk" then break end end
+  check(hz.mode == "walk" and (hz.y == G.GROUND or hz.y == 128), "lands on the bank or the slab above")
+  hz.cool = 0; tap(s)
+  local glob
+  for _, sh in ipairs(s.shots) do if sh.kind == "glob" then glob = sh end end
+  check(glob, "and spits poison")
+  -- Knucklerot and Luzran
+  s = stage3(); p = s.player
+  p.x, s.cam, s.reached = st3.arena + 100, st3.arena - 10, st3.arena
+  steps(s, 30, { right = true })
+  local bb = s.boss
+  check(s.gate and bb and #G.BossBodies(bb) == 2 and bb.bodies[1].kind == "knucklerot" and bb.bodies[2].kind == "luzran",
+        "Knucklerot and Luzran wait at the end of the scar")
+  p.safe = 999
+  local globbed, charged = false, false
+  for _ = 1, 60 * 6 do
+    tap(s); p.safe = 999
+    for _, sh in ipairs(s.shots) do if sh.kind == "glob" then globbed = true end end
+    if bb.bodies[2].charge then charged = true end
+  end
+  check(globbed, "Knucklerot spits poison")
+  check(charged, "Luzran charges with his hook")
+  -- whip one: it reels; the health bar is shared
+  s.shots = {}
+  local kn = bb.bodies[1]
+  kn.recoil, kn.charge = 0, nil
+  bb.bodies[2].x = st3.arena + ns.W - 30
+  kn.x = p.x + 24; kn.cool = 9
+  p.state, p.face, p.safe = "ground", 1, 0
+  bb.flash = 0
+  local hpb = s.bossHp
+  tap(s, {}, { whip = true }); steps(s, 11)
+  check(s.bossHp == hpb - G.WHIP_DMG[s.whip] and (kn.recoil or 0) > 0 and (bb.bodies[2].recoil or 0) == 0,
+        "the one you hit reels; both share one health bar")
+  local hp1 = s.hp
+  kn.x = p.x + 4
+  tap(s)
+  check(s.hp == hp1, "a reeling abomination can't hurt you")
+  -- finishing them
+  s.bossHp = 1; bb.flash = 0
+  kn.recoil = 0; kn.x = p.x + 24
+  steps(s, 30)
+  kn.x = p.x + 24; kn.recoil = 0; bb.flash = 0
+  tap(s, {}, { whip = true }); steps(s, 11)
+  check(bb.mode == "dead", "together they fall")
+  p.x = st3.arena + 30
+  steps(s, 160)
+  local orb3
+  for _, it in ipairs(s.items) do if it.kind == "orb" then orb3 = it end end
+  check(orb3, "leaving the light")
+  p.x = orb3.x; steps(s, 2)
+  s.shards = 4
+  local r3
+  for _ = 1, 60 * 30 do r3 = tap(s); if r3 then break end end
+  check(r3 == "over" and s.shards == 0, "after the last stage the shards count too, and the game ends")
 
   -- items fall to the ground and fade
   s = fresh(); calm(s)
@@ -1704,6 +1840,19 @@ do
   s2.sub = "water"; scr:Begin(); def.Draw(s2, scr); scr:End()
   s2.phase = "clear"; scr:Begin(); def.Draw(s2, scr); scr:End()
   s2.phase = "ready"; scr:Begin(); def.Draw(s2, scr); scr:End()
+  local s3 = def.New(3); G.NextStage(s3); G.NextStage(s3); steps(s3, 100)
+  s3.foes = {}
+  for _, k in ipairs({ "skeleton", "horror", "totem" }) do
+    s3.foes[#s3.foes + 1] = { kind = k, x = 120, y = 176, hp = 2, face = -1, t = 0.3, mode = "walk", home = 120, cool = 1, throwT = 0.1 }
+  end
+  s3.foes[#s3.foes + 1] = { kind = "horror", x = 140, y = 160, hp = 2, face = 1, t = 0, mode = "leap", vx = 0, vy = 0 }
+  for _, k in ipairs({ "bone", "glob", "fireball" }) do
+    s3.shots[#s3.shots + 1] = { kind = k, x = 100, y = 150, vx = 1, vy = 0, face = 1, t = 0.15, hit = {} }
+  end
+  s3.cam = 470
+  s3.boss = { kind = "abominations", t = 0.2, mode = "fight", flash = 0.2,
+              bodies = { { kind = "knucklerot", x = 520, y = 176, face = -1, t = 0 }, { kind = "luzran", x = 560, y = 176, face = -1, t = 0, charge = 0.2 } } }
+  scr:Begin(); def.Draw(s3, scr); scr:End()
   s.boss = { kind = "banshee", x = 100, y = 90, t = 0.2, mode = "hover", hx = 100, hy = 90 }
   s.shots[1] = { kind = "axe", x = 50, y = 100, vx = 0, vy = 0, t = 0, face = 1, hit = {} }
   s.items[1] = { kind = "orb", x = 60, y = 176, t = 0, landed = true, keep = true }
