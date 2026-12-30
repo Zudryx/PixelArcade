@@ -1,0 +1,10 @@
+1 qualify 47.52
+1 main 47.52
+2 qualify 51.80
+2 main 51.80
+3 qualify 61.95
+3 main 61.95
+4 qualify 60.87
+4 main 60.87
+5 qualify 66.20
+5 main 66.20
