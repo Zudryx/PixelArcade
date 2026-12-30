@@ -1,8 +1,8 @@
-# Pixel Arcade 0.11.0
+# Pixel Arcade 0.12.0
 
 ![Pixel Arcade](media/logo.png)
 
-An arcade of original NES-style games, played inside **WoW Forever**. Open it with `/pixel`, pick a cabinet, and play while you wait for a queue, a flight or a respawn.
+An arcade of original NES-style games, played inside **WoW Forever**. Open it with `/pixel`, pick a cabinet, and play while you wait for a queue, a flight or a respawn. The joystick button on the minimap opens it too, and taking a flight path pops up an offer to play.
 
 Free and open source under the GNU GPL v3 or later. Copyright © 2026 Zudryx.
 
@@ -53,6 +53,9 @@ Each game keeps its five best scores.
 /pixel faction auto|horde|alliance   which fighter flies in Fel Drift
 /pixel crt soft|strong|off   the CRT look (soft is the default)
 /pixel scores         your best scores
+/pixel share on|off   trade high scores with your guild and group
+/pixel minimap on|off the minimap button
+/pixel flight on|off  the popup that offers a game on flight paths
 /pixel errors         anything that went wrong
 /pixel reset          put the window back in the middle
 ```

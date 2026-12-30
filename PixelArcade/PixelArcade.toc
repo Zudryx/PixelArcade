@@ -2,7 +2,7 @@
 ## Title: Pixel Arcade
 ## Notes: An arcade of original NES-style games: Fel Drift, Tanaris Outlaws and Flats Rally. /pixel to play.
 ## Author: Zudryx
-## Version: 0.11.0
+## Version: 0.12.0
 ## License: GPL-3.0-or-later
 ## SavedVariables: PixelArcadeDB
 ## IconTexture: Interface\AddOns\PixelArcade\Art\Icon

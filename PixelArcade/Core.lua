@@ -11,7 +11,7 @@ License (LICENSE) for details.
 
 local ADDON, ns = ...
 ns.NAME = "Pixel Arcade"
-ns.VERSION = "0.11.0"
+ns.VERSION = "0.12.0"
 ns.W, ns.H = 256, 224                         -- the screen, in NES pixels
 ns.STEP = 1 / 60                              -- games run at a fixed 60 steps a second
 ns.PATH = "Interface\\AddOns\\" .. ADDON .. "\\"

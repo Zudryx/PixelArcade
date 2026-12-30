@@ -2,7 +2,7 @@
 
 Pixel Arcade was called Pixelwright up to 0.7.4.
 
-## Unreleased
+## 0.12.0
 
 - Fixed: closing the window while a game was paused, then opening it again, left the arrow keys working the game world instead of the pause menu. The window now takes the keyboard back whenever it opens (outside combat).
 - New: a minimap button. Click to open the arcade, drag it around the minimap's edge. `/pixel minimap on|off`.
